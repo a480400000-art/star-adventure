@@ -1,0 +1,6 @@
+# GitHub Pages only publishes the static player; backend source and tests remain in GitHub.
+exclude:
+  - server
+  - tests
+  - README.md
+  - COPYRIGHT.md
