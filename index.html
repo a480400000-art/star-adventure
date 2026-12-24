@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>星野冒險：月櫻之夜 V0.5</title>
+<title>星野冒險：月櫻之夜 V0.5.1</title>
 <style>
 :root{color-scheme:dark;--ink:#edf2ff;--muted:#b4bed9;--accent:#d8b1ff;--panel:#101a2cea}
 *{box-sizing:border-box}html,body{height:100%;margin:0;overflow:hidden;background:#111a2c;color:var(--ink);font:15px system-ui,-apple-system,sans-serif}
@@ -55,7 +55,7 @@ h2{font-size:18px;margin:0 0 10px}
 <canvas id="c"></canvas>
 <div id="hud"><div class="hudrow"><div class="hudbox"><b id="heroName"></b>　<span id="lv" class="small"></span><div class="meter"><i id="hpBar"></i></div><span id="hpText" class="small"></span><div class="meter xp"><i id="xpBar"></i></div><span id="xpText" class="small"></span></div><div class="hudbox" style="min-width:76px"><div id="time">03:00</div><div class="small" id="kills" style="text-align:center"></div></div><button id="pauseBtn" aria-label="暫停">Ⅱ</button></div><div id="skills"></div><div id="bossBar"><b>月蝕之主</b><div class="meter bossmeter"><i id="bossHealth"></i></div></div></div>
 <div id="joy"><div id="knob"></div></div><div id="tip"></div><div id="toast" role="status"></div>
-<section id="menu" class="overlay show"><main class="menu-inner"><span class="eyebrow">STAR ADVENTURE / V0.5</span><h1>星野冒險</h1><p class="subtitle">月櫻之夜</p><p class="desc">穿越被月蝕侵染的櫻林，收集星晶，進化你的法術。生存三分鐘並擊敗月蝕之主。</p><h2>選擇冒險者</h2><div class="choices">
+<section id="menu" class="overlay show"><main class="menu-inner"><span class="eyebrow">STAR ADVENTURE / V0.5.1</span><h1>星野冒險</h1><p class="subtitle">月櫻之夜</p><p class="desc">穿越被月蝕侵染的櫻林，收集星晶，進化你的法術。生存三分鐘並擊敗月蝕之主。</p><h2>選擇冒險者</h2><div class="choices">
 <button type="button" class="hero selected" data-hero="0" aria-pressed="true"><div class="portrait"></div><div class="hero-info"><strong>星璃</strong><small>星光法杖<br>均衡 · 追蹤星彈</small></div></button>
 <button type="button" class="hero" data-hero="1" aria-pressed="false"><div class="portrait"></div><div class="hero-info"><strong>夜汐</strong><small>月輪魔法<br>高速 · 扇形散射</small></div></button>
 <button type="button" class="hero" data-hero="2" aria-pressed="false"><div class="portrait"></div><div class="hero-info"><strong>緋櫻</strong><small>櫻刃劍術<br>堅韌 · 穿透劍氣</small></div></button></div><div class="actions"><button class="primary" id="start" type="button">開始冒險</button><span id="best">本機最佳紀錄：—</span></div><p class="small">單人測試版 · WASD／方向鍵，手機拖曳移動 · 自動攻擊</p><noscript><p>請使用允許 JavaScript 的瀏覽器開啟遊戲。</p></noscript></main></section>
@@ -126,13 +126,13 @@ if(p.hp<=0){finish(false);return}if(t>=180&&bossKilled){finish(true);return}leve
 function updateHUD(){if(!p)return;$('heroName').textContent=p.name;$('lv').textContent='Lv.'+p.lv;$('hpBar').style.width=Math.max(0,p.hp/p.max*100)+'%';$('hpText').textContent=Math.ceil(p.hp)+' / '+p.max+' HP';$('xpBar').style.width=Math.min(100,p.xp/(p.lv*3)*100)+'%';$('xpText').textContent=p.xp+' / '+p.lv*3+' 星晶';const left=Math.max(0,Math.ceil(DURATION-t));$('time').textContent=t>=180&&!bossKilled?'首領戰':String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0');$('kills').textContent='擊殺 '+p.kills;$('skills').textContent=[p.weapon,...Object.entries(p.upgrades).map(([k,v])=>k+' '+v)].join(' · ');$('bossBar').style.display=boss&&boss.hp>0?'block':'none';if(boss)$('bossHealth').style.width=Math.max(0,boss.hp/boss.max*100)+'%';if(t>10)$('tip').style.display='none'}
 function rnd(x,y){let k=Math.sin(x*12.9898+y*78.233)*43758.5453;return k-Math.floor(k)}
 
-// V0.5 vector sprite assets, cached as images
+// V0.5.1 vector sprite assets, cached as images
 const sprites={};
 function sprite(key,body,view='0 0 100 100'){let im=new Image();im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="'+view+'">'+body+'</svg>');sprites[key]=im}
 for(let i=0;i<3;i++){let h=heroes[i];sprite('hero'+i,`<defs><linearGradient id="dress" x2="0" y2="1"><stop stop-color="${h.color}"/><stop offset="1" stop-color="#424064"/></linearGradient></defs><g stroke="#30283f" stroke-width="2" stroke-linejoin="round"><path fill="${h.hair}" d="M22 37Q12 5 49 4Q83 2 82 39L91 76 68 83 24 78 12 65Z"/><path fill="#f5e3db" d="M34 77L34 91 44 94 48 76M54 76L57 94 67 91 66 76"/><path fill="#43354d" d="M32 88L44 88 46 97 29 97ZM56 88L68 88 72 97 55 97Z"/><path fill="url(#dress)" d="M34 49L64 49 73 66 86 84Q50 96 16 84L28 65Z"/><path fill="#fff1ed" d="M35 51L50 63 65 51 59 73 41 73Z"/><path fill="${h.color}" d="M31 53L17 61 9 75 21 81 38 65M65 53L82 60 90 74 78 80 62 65"/><ellipse cx="50" cy="34" rx="26" ry="25" fill="#ffe0cc"/><path fill="${h.hair}" d="M23 36Q12 7 46 5Q83 1 80 36L66 23 59 34 49 18 38 33 31 23Z"/><ellipse cx="38" cy="37" rx="5" ry="8" fill="#51446f"/><ellipse cx="62" cy="37" rx="5" ry="8" fill="#51446f"/><path d="M35 33h4M59 33h4" stroke="white" stroke-width="3"/><path d="M46 48q4 3 8 0" fill="none" stroke="#b76e78"/><path d="M76 13l8 7-8 7-8-7Z" fill="#f8d98b"/><path d="M85 46L94 92" stroke="#d8b9a0" stroke-width="5"/><path d="M85 35l8 11-8 11-8-11Z" fill="${h.bullet}"/></g>`)}
 for(let [k,col] of [['slime','#82cba9'],['wisp','#a8a4ed'],['bat','#8b78c9'],['elite','#d6a06a'],['boss','#d987b6']])sprite(k,`<defs><radialGradient id="a"><stop stop-color="#fff1ef"/><stop offset=".55" stop-color="${col}"/><stop offset="1" stop-color="#49365e"/></radialGradient></defs><g stroke="#392a4e" stroke-width="2"><path fill="${col}" d="M25 54Q1 30 7 12L36 32 50 12 64 32 93 12Q99 30 75 54L90 80 65 73 50 93 35 73 10 80Z"/><path fill="url(#a)" d="M20 58Q20 20 50 20Q80 20 80 58Q80 84 50 84Q20 84 20 58Z"/><path fill="#392a4e" d="M28 48L44 53 38 63 30 60ZM72 48L56 53 62 63 70 60Z"/><path stroke="#fff" d="M33 53l5 2M67 53l-5 2"/><path fill="#f9dca3" d="M50 23l6 10-6 9-6-9Z"/></g>`);
 sprite('tree','<defs><radialGradient id="p"><stop stop-color="#fbd9e8"/><stop offset=".65" stop-color="#d79cbe"/><stop offset="1" stop-color="#956b9d"/></radialGradient></defs><path d="M47 95L43 48 54 48 59 95Z" fill="#76566b"/><path d="M50 75L24 43M52 66L78 38" stroke="#76566b" stroke-width="6"/><g fill="url(#p)" stroke="#ad79a5" stroke-width=".7"><circle cx="25" cy="37" r="23"/><circle cx="49" cy="24" r="24"/><circle cx="75" cy="35" r="23"/><circle cx="39" cy="49" r="23"/><circle cx="66" cy="51" r="23"/></g><g fill="#ffe4ef"><path d="M20 25l4 3-4 3-4-3ZM55 15l4 3-4 3-4-3ZM75 40l4 3-4 3-4-3ZM38 51l4 3-4 3-4-3Z"/></g>');
-const battleAtlas=new Image();let atlasReady=false;const atlasCells={hero0:0,hero1:1,hero2:2,slime:3,bat:4,elite:5,wisp:6,boss:7,tree:8};battleAtlas.onload=()=>{atlasReady=battleAtlas.naturalWidth===768&&battleAtlas.naturalHeight===768};battleAtlas.src='assets/battle-atlas.webp';
+const battleAtlas=new Image();let atlasReady=false;const atlasCells={hero0:0,hero1:1,hero2:2,slime:3,bat:4,elite:5,wisp:6,boss:7,tree:8};battleAtlas.onload=()=>{atlasReady=battleAtlas.naturalWidth===768&&battleAtlas.naturalHeight===768};battleAtlas.src='assets/battle-atlas.webp?v=051';
 function draw(){let ox=W/2-(p?p.x:0),oy=H/2-(p?p.y:0);g.imageSmoothingEnabled=true;g.fillStyle='#354f51';g.fillRect(0,0,W,H);
 function oval(x,y,rx,ry,color){g.fillStyle=color;g.beginPath();g.ellipse(x+ox,y+oy,rx,ry,0,0,TAU);g.fill()}
 function img(k,x,y,w,h,flip=false){let a=sprites[k], cell=atlasCells[k];g.save();g.translate(x+ox,y+oy);if(flip)g.scale(-1,1);if(atlasReady&&cell!==undefined){g.drawImage(battleAtlas,(cell%3)*256,Math.floor(cell/3)*256,256,256,-w/2,-h/2,w,h)}else if(a&&a.complete&&a.naturalWidth){g.drawImage(a,-w/2,-h/2,w,h)}g.restore()}
@@ -150,3 +150,4 @@ function loop(now){let dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;clo
 </script>
 </body>
 </html>
+
