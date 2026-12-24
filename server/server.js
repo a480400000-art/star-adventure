@@ -38,7 +38,7 @@ const server=http.createServer(async(req,res)=>{
  const url=new URL(req.url,'http://localhost'),p=url.pathname,ip=req.socket.remoteAddress||'none';
  if(p.startsWith('/api/')){
   if(limited(ip+':api',160,60))return error(res,429,'請稍後再試');
-  if(req.method==='GET'&&p==='/api/status')return respond(res,200,{authoritative:true,version:'0.6.1',replay:true,accounts:true});
+  if(req.method==='GET'&&p==='/api/status')return respond(res,200,{authoritative:true,version:'0.6.2',replay:true,accounts:true});
   if(req.method!=='POST')return error(res,405,'Method not allowed');
   if(req.headers['sec-fetch-site']==='cross-site')return error(res,403,'異常來源');
   if(req.headers.origin){const host=req.headers.host;try{if(new URL(req.headers.origin).host!==host)return error(res,403,'異常來源')}catch{return error(res,403,'異常來源')}}
@@ -99,7 +99,7 @@ const server=http.createServer(async(req,res)=>{
  // 靜態檔案僅允許指定的客戶端與素材；絕不提供 server/data 或其他路徑。
  if(req.method!=='GET'&&req.method!=='HEAD')return error(res,405,'Method not allowed');
  const pathname=p==='/'?'/index.html':p==='/client/'?'/client/index.html':p;
- const allowed=new Set(['/index.html','/client/index.html','/client/game.css','/client/game.js','/shared/engine.js','/assets/moon-sakura.jpg','/assets/battle-atlas.webp','/assets/hero-expansion.webp']);
+ const allowed=new Set(['/index.html','/client/index.html','/client/game.css','/client/game.js','/shared/engine.js','/assets/moon-sakura.jpg','/assets/battle-atlas.webp','/assets/hero-expansion.webp','/assets/stage-ground.webp','/assets/stage-props.webp']);
  if(!allowed.has(pathname))return error(res,404,'Not found');
  const target=path.join(ROOT,pathname),types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.jpg':'image/jpeg','.webp':'image/webp'};
  const length=fs.statSync(target).size;res.writeHead(200,{'Content-Type':types[path.extname(target)],'Content-Length':length,'Cache-Control':'no-cache','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'"});

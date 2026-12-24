@@ -1,4 +1,4 @@
-/* 星野冒險 V0.6.1｜© 2026 風風，保留所有權利。
+/* 星野冒險 V0.6.2｜© 2026 風風，保留所有權利。
  * 客戶端只負責介面、輸入與畫面；線上模式的金幣、裝備及通關由伺服器重演結算。
  * GitHub Pages 沒有 Node.js 後端，因此預設為本機單人版；不能拿本機存檔參加伺服器驗證。 */
 'use strict';
@@ -20,7 +20,7 @@ $('demoPlayer').addEventListener('click',()=>demoLogin('player'));$('demoDevelop
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();if(!online||busy)return;busy=true;$('loginNote').textContent='驗證中…';try{const mode=e.submitter?.dataset.mode==='register'?'register':'login',r=await api(mode,{username:$('username').value,password:$('password').value});$('password').value='';enter(r)}catch(e){$('loginNote').textContent=e.message}finally{busy=false}});
 $('logoutBtn').addEventListener('click',async()=>{if(busy||run)return;busy=true;try{if(online)await api('logout',{});else save();loginScreen('已登出。')}catch(e){renderTown(e.message)}finally{busy=false}});
 async function devCommand(op){if(!loggedIn||role!=='developer'||busy||run)return;busy=true;try{let r;if(online){r=await api('dev',{op});profile=r.profile}else{r=E.developerCommand(profile,op);if(r.ok)save()}renderTown(r.message)}catch(e){renderTown(e.message)}finally{busy=false}}
-const oldAtlas=new Image(),newAtlas=new Image();oldAtlas.src='../assets/battle-atlas.webp?v=051';newAtlas.src='../assets/hero-expansion.webp?v=060';const ready=(a,n)=>a.complete&&a.naturalWidth===n;
+const oldAtlas=new Image(),newAtlas=new Image(),groundAtlas=new Image(),propAtlas=new Image();oldAtlas.src='../assets/battle-atlas.webp?v=051';newAtlas.src='../assets/hero-expansion.webp?v=060';groundAtlas.src='../assets/stage-ground.webp?v=062';propAtlas.src='../assets/stage-props.webp?v=062';const ready=(a,n)=>a.complete&&a.naturalWidth===n;
 function sprite(i){let isNew=i>=3,j=isNew?i-3:i,n=isNew?2:3;return '<span aria-hidden="true" class="sprite '+(isNew?'new':'')+'" style="--sprite-pos:'+((j%n)*100/(n-1))+'% '+(Math.floor(j/n)*100/(n-1))+'%"></span>'}
 function head(title,desc,extra=''){return '<div class="page-heading"><div><h2>'+title+'</h2><p>'+desc+'</p></div>'+extra+'</div>'}
 function action(type,id,label,disabled=false,primary=false){return '<button class="'+(primary?'primary':'secondary')+'" data-act="'+type+'" data-id="'+escapeHTML(id)+'" '+(disabled?'disabled':'')+'>'+label+'</button>'}
@@ -34,7 +34,7 @@ function renderTown(message=''){if(!loggedIn)return;townMessage=message;$('devNa
  if(tab==='developer'&&role!=='developer')tab='guild';
  for(const b of document.querySelectorAll('#townNav button')){b.classList.toggle('active',b.dataset.tab===tab);b.setAttribute('aria-current',b.dataset.tab===tab?'page':'false')}
  let content='';
- if(tab==='guild'){content=head('冒險公會','選擇關卡。擊敗首領並存活至時間結束，即可解鎖下一章。','<span class="tag">'+(online?'伺服器驗證':'單人冒險')+'</span>')+(recoverRun?'<p class="desc">有一場尚未結算的冒險。 '+action('recover','','放棄舊冒險')+'</p>':'')+'<div class="stage-grid">'+E.stages.map((st,i)=>{let locked=i>profile.unlocked,clear=profile.cleared.includes(i);return '<article class="stage '+(locked?'locked':'')+'"><div class="stage-art" style="--sc:'+st.palette[0]+';--tint:'+st.tint+';--pos:'+st.pos+'"><strong>'+String(i+1).padStart(2,'0')+' · '+st.name+'</strong></div><div class="stage-body"><div class="stage-meta"><span>'+Math.floor(st.duration/60)+':'+String(st.duration%60).padStart(2,'0')+'</span><span>首領：'+st.boss+'</span></div><p>'+st.desc+'</p><p class="'+(clear?'cleared':'')+'">'+(clear?'✓ 已通關':locked?'需完成上一關':'首通獎勵：稀有以上裝備')+'</p>'+action('start',i,locked?'尚未解鎖':clear?'再次挑戰':'前往冒險',locked||!!recoverRun,true)+'</div></article>'}).join('')+'</div>'}
+ if(tab==='guild'){content=head('冒險公會','選擇關卡。擊敗首領並存活至時間結束，即可解鎖下一章。','<span class="tag">'+(online?'伺服器驗證':'單人冒險')+'</span>')+(recoverRun?'<p class="desc">有一場尚未結算的冒險。 '+action('recover','','放棄舊冒險')+'</p>':'')+'<div class="stage-grid">'+E.stages.map((st,i)=>{let locked=i>profile.unlocked,clear=profile.cleared.includes(i);return '<article class="stage '+(locked?'locked':'')+'"><div class="stage-art" style="--sc:'+st.palette[0]+';--tint:'+st.tint+';--stageTile:'+(i%3*50)+'% '+(Math.floor(i/3)*100)+'%"><strong>'+String(i+1).padStart(2,'0')+' · '+st.name+'</strong></div><div class="stage-body"><div class="stage-meta"><span>'+Math.floor(st.duration/60)+':'+String(st.duration%60).padStart(2,'0')+'</span><span>首領：'+st.boss+'</span></div><p>'+st.desc+'</p><p class="'+(clear?'cleared':'')+'">'+(clear?'✓ 已通關':locked?'需完成上一關':'首通獎勵：稀有以上裝備')+'</p>'+action('start',i,locked?'尚未解鎖':clear?'再次挑戰':'前往冒險',locked||!!recoverRun,true)+'</div></article>'}).join('')+'</div>'}
  if(tab==='heroes'){content=head('職業殿堂','七個職業免費開放，所有職業共用裝備背包。')+'<div class="hero-grid">'+E.heroes.map((h,i)=>'<button class="hero-card '+(i===profile.selected?'selected':'')+'" data-act="hero" data-id="'+i+'" aria-pressed="'+(i===profile.selected)+'">'+sprite(i)+'<div class="hero-copy"><strong>'+h.name+'</strong><small>'+h.job+(i===profile.selected?' · 使用中':'')+'</small><p>'+h.desc+'</p><div class="hero-stats">生命 '+h.hp+'　攻擊 '+h.damage+'　速度 '+h.speed+'</div></div></button>').join('')+'</div>'}
  if(tab==='bag'){let equipped=E.equippedItems(profile);content=head('裝備背包','裝備的基礎屬性與隨機詞條會直接影響下一次戰鬥。','<span class="tag">'+profile.bag.length+'/'+E.BAG_MAX+'</span>')+'<div class="summary"><div><small>最大生命</small><strong>'+s.hp+'</strong></div><div><small>攻擊傷害</small><strong>'+Math.round(s.damage)+'</strong></div><div><small>每秒攻擊</small><strong>'+ (1/s.rate).toFixed(2)+'</strong></div><div><small>暴擊率 / 減傷</small><strong>'+Math.round(s.crit*100)+'% / '+Math.round(s.armor*100)+'%</strong></div></div><div class="slots">'+E.slots.map((name,i)=>'<div class="slot"><small>'+name+'</small><strong style="color:'+(equipped[i]?E.rarity[equipped[i].rarity].color:'#a9b4d1')+'">'+(equipped[i]?E.itemName(equipped[i]):'未裝備')+'</strong></div>').join('')+'</div><h3 class="section-heading">持有裝備</h3><div class="item-list">'+(profile.bag.length?profile.bag.slice().sort((a,b)=>Number(profile.equipped.includes(b.id))-Number(profile.equipped.includes(a.id))||b.rarity-a.rarity||b.level-a.level).map(i=>itemCard(i)).join(''):'<p class="empty">背包沒有裝備，去冒險或商店獲取。</p>')+'</div>'}
  if(tab==='forge'){content=head('鐵匠鋪','強化提升基礎屬性（最高 +5）；重鑄隨機更換全部詞條，品質不變。')+'<div class="item-list">'+(profile.bag.length?profile.bag.map(i=>itemCard(i,'forge')).join(''):'<p class="empty">目前沒有可強化的裝備。</p>')+'</div>'}
@@ -72,22 +72,105 @@ function direction(){let x=+(!!(keys.d||keys.arrowright))-+(!!(keys.a||keys.arro
 function updateHUD(){if(!run)return;const p=run.p,st=E.stages[run.stage];$('heroName').textContent=p.name+' · '+p.job;$('lv').textContent='Lv.'+p.lv;$('hpBar').style.width=Math.max(0,p.hp/p.max*100)+'%';$('hpText').textContent=Math.ceil(p.hp)+' / '+p.max+' HP';$('xpBar').style.width=Math.min(100,p.xp/(p.lv*3)*100)+'%';$('xpText').textContent=p.xp+' / '+p.lv*3+' 星晶';const remaining=Math.max(0,Math.ceil(st.duration-run.t));$('stageLabel').textContent=st.name;$('time').textContent=remaining?Math.floor(remaining/60)+':'+String(remaining%60).padStart(2,'0'):'首領戰';$('kills').textContent='擊殺 '+p.kills;$('skills').textContent=[p.weapon,...Object.entries(p.upgrades).map(([k,v])=>k+' '+v)].join(' · ');$('bossBar').style.display=run.boss&&run.boss.hp>0?'block':'none';$('bossName').textContent=st.boss;if(run.boss)$('bossHealth').style.width=Math.max(0,run.boss.hp/run.boss.max*100)+'%';if(run.t>9)$('tip').style.display='none';$('toast').textContent=run.t<run.noticeAt?run.notice:''}
 function rnd(x,y){let k=Math.sin(x*12.9898+y*78.233)*43758.5453;return k-Math.floor(k)}
 const cells={slime:3,bat:4,elite:5,wisp:6,boss:7,tree:8};
-function draw(){if(!run)return;let p=run.p,st=E.stages[run.stage],pal=st.palette,ox=W/2-p.x,oy=H/2-p.y,t=clock;
+const VIEW_Y=.74,GROUND_CELL=384,PROP_CELL=320;
+const propSizes=[100,95,93,93,87,100];
+function draw(){
+ if(!run)return;
+ const p=run.p,stage=run.stage,st=E.stages[stage],pal=st.palette,t=clock;
+ // Render-only oblique projection. Simulation, hitboxes, replay ticks and saved data stay in world coordinates.
+ const sx=x=>W/2+x-p.x,sy=y=>H/2+(y-p.y)*VIEW_Y;
+ const visible=(x,y,margin=40)=>sx(x)>=-margin&&sx(x)<=W+margin&&sy(y)>=-margin&&sy(y)<=H+margin;
+ const scaleAt=y=>Math.max(.86,Math.min(1.12,1+(sy(y)-H/2)/Math.max(H,160)*.20));
+ const col=stage%3,row=Math.floor(stage/3);
+ const oval=(x,y,rx,ry,color)=>{g.fillStyle=color;g.beginPath();g.ellipse(sx(x),sy(y),rx,ry,0,0,E.TAU);g.fill()};
+ const shadow=(x,y,r)=>{oval(x+2,y+2,r*1.15,r*.40,'#060a1850');oval(x,y,r*.83,r*.23,'#060a1880')};
+ function glow(x,y,r,color){const a=g.createRadialGradient(sx(x),sy(y),0,sx(x),sy(y),r);if(!a)return;a.addColorStop(0,color);a.addColorStop(1,'#00000000');g.fillStyle=a;g.fillRect(sx(x)-r,sy(y)-r,r*2,r*2)}
+ function img(k,x,y,w,h,flip=false,bob=0){
+  const hero=typeof k==='number',isNew=hero&&k>=3,atlas=isNew?newAtlas:oldAtlas,n=isNew?2:3,i=hero?(isNew?k-3:k):cells[k];
+  g.save();g.translate(sx(x),sy(y)+bob);if(flip)g.scale(-1,1);
+  // The sprites' bases are anchored to the projected ground, not their midpoints.
+  if(ready(atlas,n*256)){g.drawImage(atlas,(i%n)*256,Math.floor(i/n)*256,256,256,-w/2,-h*.77,w,h)}
+  else{g.fillStyle=hero?p.color:'#c3a6e5';g.beginPath();g.ellipse(0,-h*.18,w*.28,h*.36,0,0,E.TAU);g.fill()}g.restore();
+ }
  g.fillStyle=pal[0];g.fillRect(0,0,W,H);g.imageSmoothingEnabled=true;
- function oval(x,y,rx,ry,color){g.fillStyle=color;g.beginPath();g.ellipse(x+ox,y+oy,rx,ry,0,0,E.TAU);g.fill()}
- function img(k,x,y,w,h,flip=false){let hero=typeof k==='number',isNew=hero&&k>=3,atlas=isNew?newAtlas:oldAtlas,n=isNew?2:3,i=hero?(isNew?k-3:k):cells[k];g.save();g.translate(x+ox,y+oy);if(flip)g.scale(-1,1);if(ready(atlas,n*256)){g.drawImage(atlas,(i%n)*256,Math.floor(i/n)*256,256,256,-w/2,-h/2,w,h)}else{g.fillStyle=hero?p.color:'#c3a6e5';g.beginPath();g.ellipse(0,0,w*.28,h*.36,0,0,E.TAU);g.fill()}g.restore()}
- // 不同地圖使用不同色盤、星石、水波、草葉與櫻樹分布；畫面不改變伺服器戰鬥規則。
- const tile=34;for(let x=Math.floor(-ox/tile)*tile-tile;x<W-ox+tile;x+=tile){for(let y=Math.floor(-oy/tile)*tile-tile;y<H-oy+tile;y+=tile){let n=rnd(x,y);oval(x+17,y+17,26,21,n>.45?pal[1]:pal[0]);if(n>.81){oval(x+14,y+14,20,8,pal[2]+'80')}
- for(let j=0;j<3;j++){let a=rnd(x+j*3,y+7),b=rnd(x,y+j*7);oval(x+a*tile,y+b*tile,j===0?1.4:1.1,2.1,n>.7?pal[4]+'af':pal[3]+'8a')}
- if(n>.955){if(run.stage===1||run.stage===3||run.stage===4){g.strokeStyle=pal[4]+'88';g.lineWidth=1;g.beginPath();g.ellipse(x+ox+17,y+oy+15,12,6,0,0,E.TAU);g.stroke();oval(x+17,y+15,3,5,pal[4])}else{oval(x+17,y+25,16,5,'#17223977');img('tree',x+17,y+5,44,50)}}
- }}
- for(const x of run.xp){oval(x.x,x.y,5,5,'#a0ffdb55');g.fillStyle='#baffeb';g.beginPath();g.moveTo(x.x+ox,x.y+oy-5);g.lineTo(x.x+ox+3,x.y+oy);g.lineTo(x.x+ox,x.y+oy+5);g.lineTo(x.x+ox-3,x.y+oy);g.fill()}
- for(const e of run.m){let z=e.r*(e.kind==='boss'?3.4:3.15);oval(e.x,e.y+5,e.r,4,'#17263388');img(e.kind,e.x,e.y-4+Math.sin(t*8+e.id)*1.4,z,z);if(e.flash>0)oval(e.x,e.y,e.r,e.r,'#fff5');if(e.kind==='boss'||e.kind==='elite'){g.fillStyle='#21182e';g.fillRect(e.x+ox-e.r,e.y+oy-z/2-5,e.r*2,3);g.fillStyle='#ffaaca';g.fillRect(e.x+ox-e.r,e.y+oy-z/2-5,e.r*2*Math.max(0,e.hp/e.max),3)}}
- for(const b of run.b){oval(b.x,b.y,6,6,b.color+'40');g.strokeStyle=b.color;g.lineWidth=b.mode==='blade'?4:2;g.beginPath();g.moveTo(b.x+ox-b.dx*.038,b.y+oy-b.dy*.038);g.lineTo(b.x+ox,b.y+oy);g.stroke();oval(b.x,b.y,b.mode==='blade'?4:2.6,2.5,'#fff6ec')}
- for(const b of run.hazards){oval(b.x,b.y,7,7,'#ff79b455');oval(b.x,b.y,b.r,b.r,'#ff91ba');oval(b.x,b.y,1.4,1.4,'#fff')}
- oval(p.x,p.y+10,13,4,'#17263388');if(!(p.inv>0&&Math.floor(t*20)%2===0))img(run.hero,p.x,p.y-9+(p.moving?Math.sin(t*15)*1.8:0),48,48,p.face<0);
- for(const f of run.fx){if(f.ring){g.strokeStyle=f.color;g.lineWidth=1.8;g.beginPath();g.arc(f.x+ox,f.y+oy,f.ring*(1-f.life*.75),0,E.TAU);g.stroke()}else oval(f.x,f.y,1.7,1.7,f.color)}
- for(let i=0;i<22;i++){g.fillStyle=pal[4]+'99';g.beginPath();g.ellipse((i*73+t*9)%W,(i*49+t*5)%H,2,1,t+i,0,E.TAU);g.fill()}
+ // Repeat mirrored painted terrain chunks. Adjacent edges match as the world scrolls.
+ const tile=244,firstX=Math.floor((p.x-W/2)/tile)-1,lastX=Math.ceil((p.x+W/2)/tile)+1,
+ firstY=Math.floor((p.y-H/2/VIEW_Y)/tile)-1,lastY=Math.ceil((p.y+H/2/VIEW_Y)/tile)+1;
+ if(ready(groundAtlas,GROUND_CELL*3)){
+  for(let ix=firstX;ix<=lastX;ix++)for(let iy=firstY;iy<=lastY;iy++){
+   const x=sx(ix*tile),y=sy(iy*tile),fx=Math.abs(ix%2),fy=Math.abs(iy%2),h=tile*VIEW_Y;
+   g.save();g.translate(x+(fx?tile:0),y+(fy?h:0));g.scale(fx?-1:1,fy?-1:1);
+   g.drawImage(groundAtlas,col*GROUND_CELL,row*GROUND_CELL,GROUND_CELL,GROUND_CELL,0,0,tile+.35,h+.35);g.restore();
+  }
+ } else {
+  // Readable fallback while images load, including on a weak network.
+  for(let ix=firstX;ix<=lastX;ix++)for(let iy=firstY;iy<=lastY;iy++){
+   g.fillStyle=(ix+iy)%2?pal[1]:pal[0];g.fillRect(sx(ix*tile),sy(iy*tile),tile+.5,tile*VIEW_Y+.5);
+  }
+ }
+ g.fillStyle=stage===4?'#152a471f':'#0a142823';g.fillRect(0,0,W,H);
+ // Deterministic multi-layer scene objects. No collision or hidden game state.
+ const decor=[],spacing=146,minX=Math.floor((p.x-W/2-100)/spacing),maxX=Math.ceil((p.x+W/2+100)/spacing),
+ minY=Math.floor((p.y-H/2/VIEW_Y-80)/spacing),maxY=Math.ceil((p.y+H/2/VIEW_Y+170)/spacing);
+ for(let ix=minX;ix<=maxX;ix++)for(let iy=minY;iy<=maxY;iy++){
+  const x=ix*spacing+spacing*(.26+rnd(ix+stage*19,iy+7)*.46),y=iy*spacing+spacing*(.26+rnd(ix+9,iy+stage*13)*.46);
+  const n=rnd(ix+stage*5,iy+117);if(n<.15||Math.hypot(x,y)<62)continue;
+  const size=propSizes[stage]*(.76+n*.33)*scaleAt(y);
+  if(sx(x)<-size||sx(x)>W+size||sy(y)<-size*.3||sy(y)>H+size)continue;
+  decor.push({x,y,size,flip:rnd(ix,iy+51)>.5});
+  shadow(x,y,size*.36);
+  if(stage===0||stage===3||stage===5)glow(x,y-12,size*.64,pal[4]+'24');
+ }
+ // Subtle world ambient wash: broad light pools, independent of gameplay.
+ glow(p.x-W*.31,p.y-H*.42/VIEW_Y,Math.max(W,H)*.67,pal[4]+'1a');
+ // Experience crystals always visible above the terrain.
+ for(const x of run.xp){
+  if(!visible(x.x,x.y,15))continue;
+  glow(x.x,x.y,11,'#99ffce60');
+  g.fillStyle='#d0ffe9';g.beginPath();g.moveTo(sx(x.x),sy(x.y)-5);g.lineTo(sx(x.x)+3,sy(x.y));g.lineTo(sx(x.x),sy(x.y)+4);g.lineTo(sx(x.x)-3,sy(x.y));g.fill();
+ }
+ // Draw world actors and tall scenery by y. Fade foreground objects when they would hide a combatant.
+ const list=[...decor.map(d=>({...d,kind:'decor'})),...run.m.filter(e=>visible(e.x,e.y,80)).map(e=>({x:e.x,y:e.y,kind:'enemy',e})),{x:p.x,y:p.y,kind:'player'}].sort((a,b)=>a.y-b.y);
+ for(const item of list){
+  const {x,y}=item;
+  if(item.kind==='decor'){
+   if(!ready(propAtlas,PROP_CELL*3))continue;
+   const s=item.size,occludes=q=>q.y<=y+12&&Math.abs(sx(q.x)-sx(x))<s*.48+12&&sy(q.y)>sy(y)-s-12;
+   const fade=occludes(p)||run.m.some(occludes);
+   g.save();g.globalAlpha=fade?.30:1;g.translate(sx(x),sy(y));if(item.flip&&stage!==2)g.scale(-1,1);
+   g.drawImage(propAtlas,col*PROP_CELL,row*PROP_CELL,PROP_CELL,PROP_CELL,-s/2,-s*.95,s,s);g.restore();
+  } else if(item.kind==='enemy'){
+   const e=item.e,z=e.r*(e.kind==='boss'?3.4:3.15)*scaleAt(y);
+   shadow(x,y,e.r);img(e.kind,x,y,z,z,false,Math.sin(t*8+e.id)*1.4);
+   if(e.flash>0)oval(x,y,e.r,e.r*VIEW_Y,'#ffffff56');
+   if(e.kind==='boss'||e.kind==='elite'){
+    const bx=sx(x)-e.r,by=sy(y)-z*.82-4;g.fillStyle='#21182e';g.fillRect(bx,by,e.r*2,3);g.fillStyle='#ffaaca';g.fillRect(bx,by,e.r*2*Math.max(0,e.hp/e.max),3);
+   }
+  } else {
+   shadow(x,y,14);oval(x,y,12,6,'#acdbff45');g.strokeStyle='#eae6ffe0';g.lineWidth=1;g.beginPath();g.ellipse(sx(x),sy(y),11,5,0,0,E.TAU);g.stroke();
+   if(!(p.inv>0&&Math.floor(t*20)%2===0))img(run.hero,x,y,49,49,p.face<0,p.moving?Math.sin(t*15)*1.8:0);
+  }
+ }
+ // Project damage effects to the same ground plane, with a clear top layer for enemy bullets.
+ for(const b of run.b){
+  if(!visible(b.x,b.y))continue;
+  oval(b.x,b.y,6,4,b.color+'55');g.strokeStyle=b.color;g.lineWidth=b.mode==='blade'?4:2;
+  g.beginPath();g.moveTo(sx(b.x-b.dx*.038),sy(b.y-b.dy*.038));g.lineTo(sx(b.x),sy(b.y));g.stroke();oval(b.x,b.y,b.mode==='blade'?4:2.6,2.5,'#fff6ec');
+ }
+ for(const b of run.hazards){oval(b.x,b.y,7,5,'#ff79b455');oval(b.x,b.y,b.r,b.r,'#ff91ba');oval(b.x,b.y,1.4,1.4,'#fff')}
+ for(const f of run.fx){
+  if(f.ring){let radius=f.ring*(1-f.life*.75);g.strokeStyle=f.color;g.lineWidth=1.8;g.beginPath();g.ellipse(sx(f.x),sy(f.y),radius,radius*VIEW_Y,0,0,E.TAU);g.stroke()}
+  else oval(f.x,f.y,1.7,1.7,f.color);
+ }
+ // Parallax drifting petals, snow or luminous motes; toned down so bullets remain readable.
+ const mod=(x,n)=>((x%n)+n)%n;
+ for(let i=0;i<24;i++){
+  const x=mod(i*73+t*(stage===4?5:9)-p.x*.14,W),y=mod(i*49+t*(stage===4?10:4)-p.y*.12,H),a=.38+.24*Math.sin(t+i);
+  g.globalAlpha=a;g.fillStyle=pal[4];g.beginPath();g.ellipse(x,y,stage===0?2.1:1.5,stage===4?1.4:.9,t+i,0,E.TAU);g.fill();
+ }
+ g.globalAlpha=1;
+ const vignette=g.createRadialGradient(W/2,H*.48,Math.min(W,H)*.25,W/2,H*.48,Math.hypot(W,H)*.56);
+ if(vignette){vignette.addColorStop(0,'#00000000');vignette.addColorStop(1,'#070d205e');g.fillStyle=vignette;g.fillRect(0,0,W,H)}
 }
 function loop(now){let dt=Math.min(.10,Math.max(0,(now-last)/1000));last=now;clock=now/1000;if(run&&run.phase==='play'&&!paused){acc+=dt;while(acc>=E.DT&&run.phase==='play'){let d=direction();pushInput(d);E.step(run,d);acc-=E.DT}if(run.phase==='upgrade')upgradeMenu();if(run.phase==='end')finish();if(now>=hudAt){updateHUD();hudAt=now+100}}if(run)draw();requestAnimationFrame(loop)}
 connect();requestAnimationFrame(loop);
