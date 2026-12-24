@@ -1,3 +1,147 @@
-<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>星野冒險</title><style>body{margin:0;background:#182838;color:white;font:16px system-ui;overflow:hidden}canvas{width:100vw;height:100vh;height:100dvh;touch-action:none;image-rendering:pixelated}#menu{position:fixed;inset:0;display:grid;place-content:center;text-align:center;background:#172238dd}button{padding:16px;border:0;border-radius:12px;background:#d9b8fa;font:bold 18px system-ui}#hud{position:fixed;top:12px;left:12px;pointer-events:none}</style><canvas id="c"></canvas><div id="hud"></div><div id="menu"><h1>✦ 星野冒險：月櫻之夜</h1><p>生存180秒・拖曳移動・自動攻擊</p><button id="start">單人試玩</button></div><script>
-const c=document.getElementById('c'),g=c.getContext('2d'),menu=document.getElementById('menu'),hud=document.getElementById('hud');let w,h;function resize(){w=c.width=Math.max(180,innerWidth/2|0);h=c.height=Math.max(180,innerHeight/2|0)}resize();addEventListener('resize',resize);let p,m,b,xp,t,spawn,cd,boss,running=false,last=0,origin=null,drag=null,keys={};function start(){p={x:0,y:0,hp:100,lv:1,xp:0,kills:0};m=[];b=[];xp=[];t=spawn=cd=0;boss=false;running=true;menu.style.display='none';last=performance.now();requestAnimationFrame(loop)}document.getElementById('start').onclick=start;addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);c.onpointerdown=e=>{origin=drag=[e.clientX,e.clientY];try{c.setPointerCapture(e.pointerId)}catch{}};c.onpointermove=e=>{if(origin)drag=[e.clientX,e.clientY]};c.onpointerup=c.onpointercancel=()=>{origin=drag=null};function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}function loop(now){if(!running)return;let d=Math.min(.05,(now-last)/1000);last=now;t+=d;let dx=+(!!(keys.d||keys.arrowright))-+(!!(keys.a||keys.arrowleft)),dy=+(!!(keys.s||keys.arrowdown))-+(!!(keys.w||keys.arrowup));if(origin){dx=(drag[0]-origin[0])/25;dy=(drag[1]-origin[1])/25}let n=Math.max(1,Math.hypot(dx,dy));p.x+=dx/n*85*d;p.y+=dy/n*85*d;function enemy(big){let a=Math.random()*Math.PI*2;m.push({x:p.x+Math.cos(a)*180,y:p.y+Math.sin(a)*180,hp:big?650:24+Math.floor(t/30)*8,r:big?15:6,big})}spawn-=d;if(spawn<=0&&m.length<180){enemy(false);spawn=Math.max(.18,1.1-t*.005)}if(t>=150&&!boss){boss=true;enemy(true)}cd-=d;if(cd<=0&&m.length){let q=m.reduce((a,v)=>dist(p,v)<dist(p,a)?v:a),a=Math.atan2(q.y-p.y,q.x-p.x);b.push({x:p.x,y:p.y,dx:Math.cos(a)*220,dy:Math.sin(a)*220,life:1.3});cd=Math.max(.17,.55*Math.pow(.91,p.lv-1))}for(let q of m){let a=Math.atan2(p.y-q.y,p.x-q.x),s=q.big?30:24+t*.1;q.x+=Math.cos(a)*s*d;q.y+=Math.sin(a)*s*d;if(dist(p,q)<q.r+5)p.hp-=d*(q.big?35:15)}for(let v of b){v.x+=v.dx*d;v.y+=v.dy*d;v.life-=d;for(let q of m){if(v.life>0&&q.hp>0&&dist(v,q)<q.r+3){q.hp-=18+(p.lv-1)*5;v.life=0;if(q.hp<=0){p.kills++;xp.push({x:q.x,y:q.y,v:q.big?30:1})}break}}}m=m.filter(q=>q.hp>0);b=b.filter(q=>q.life>0);for(let q of xp){let a=dist(p,q);if(a<32&&a>0){q.x+=(p.x-q.x)/a*100*d;q.y+=(p.y-q.y)/a*100*d}if(a<8){p.xp+=q.v;q.v=0;while(p.xp>=p.lv*3){p.xp-=p.lv*3;p.lv++;p.hp=Math.min(100,p.hp+15)}}}xp=xp.filter(q=>q.v);let ox=w/2-p.x,oy=h/2-p.y;g.fillStyle='#30494d';g.fillRect(0,0,w,h);function rect(x,y,a,z,col){g.fillStyle=col;g.fillRect(Math.round(x+ox-a/2),Math.round(y+oy-z/2),a,z)}for(let x=Math.floor(-ox/24)*24;x<w-ox;x+=24)for(let y=Math.floor(-oy/24)*24;y<h-oy;y+=24){let n=Math.sin(x*12.9898+y*78.233)*43758.5453;n-=Math.floor(n);rect(x+12,y+12,24,24,n>.5?'#30494d':'#2b4148');if(n>.92){rect(x+12,y+10,4,15,'#685568');rect(x+12,y,17,12,'#c598bb')}else if(n>.7)rect(x+5,y+6,2,4,'#79a28c')}for(let q of xp)rect(q.x,q.y,4,6,'#7df6dc');for(let q of m){rect(q.x,q.y,q.r*2,q.r*2,q.big?'#ef91bc':'#a8a0ec');rect(q.x-3,q.y,2,3,'#fff');rect(q.x+3,q.y,2,3,'#fff')}for(let q of b)rect(q.x,q.y,4,4,'#f8d5ff');rect(p.x,p.y+3,13,9,'#8ad5dc');rect(p.x,p.y-4,11,10,'#f7d4bd');rect(p.x,p.y-9,13,5,'#45405f');rect(p.x-2,p.y-4,2,2,'#30334f');rect(p.x+3,p.y-4,2,2,'#30334f');hud.textContent='時間 '+Math.floor(t)+'/180　HP '+Math.max(0,Math.ceil(p.hp))+'　Lv.'+p.lv+'　擊殺 '+p.kills;if(p.hp<=0||(t>=180&&!m.some(q=>q.big))){running=false;menu.style.display='grid';menu.querySelector('h1').textContent=p.hp<=0?'冒險結束':'生存成功！';menu.querySelector('button').textContent='再玩一次';return}requestAnimationFrame(loop)}
-</script></html>
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>星野冒險：月櫻之夜 V0.3</title>
+<style>
+:root{color-scheme:dark;--ink:#edf2ff;--muted:#b4bed9;--accent:#d8b1ff;--panel:#101a2cea}
+*{box-sizing:border-box}html,body{height:100%;margin:0;overflow:hidden;background:#111a2c;color:var(--ink);font:15px system-ui,-apple-system,sans-serif}
+button{font:inherit;cursor:pointer;touch-action:manipulation;color:inherit}button:focus-visible{outline:3px solid #9adbd8;outline-offset:3px}
+canvas{position:fixed;inset:0;width:100%;height:100%;height:100dvh;image-rendering:pixelated;touch-action:none;display:block}
+.overlay{position:fixed;inset:0;display:none;align-items:center;justify-content:center;overflow:auto;padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom));background:#080e20a8;z-index:5}
+.overlay.show{display:flex}
+#menu{background:linear-gradient(90deg,#0b1226f5 4%,#12172dcd 48%,#131a3055 100%),url('assets/moon-sakura.jpg') center/cover no-repeat,#172139;justify-content:flex-start}
+.menu-inner{width:min(780px,100%);margin:auto auto auto max(0px,calc((100vw - 1180px)/2));padding:24px 12px}
+.eyebrow{font-size:11px;font-weight:800;letter-spacing:.22em;color:#dfbfff}
+h1{font-size:clamp(34px,6.5vw,68px);letter-spacing:.10em;line-height:1.08;margin:10px 0 6px;color:#fff;text-shadow:0 0 28px #a278df82}
+.subtitle{font-size:clamp(16px,2.5vw,24px);color:#ddd0f7;letter-spacing:.12em;margin:0 0 24px}
+.desc{color:var(--muted);line-height:1.7;margin:6px 0 16px}
+h2{font-size:18px;margin:0 0 10px}
+.choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.hero{border:1px solid #9b9cc65c;background:#16223ae8;border-radius:12px;padding:0;text-align:left;overflow:hidden;min-width:0;transition:border-color .15s,transform .15s}
+.hero.selected{border:2px solid #ebc7ff;box-shadow:0 0 20px #ca9cfa33;transform:translateY(-2px)}
+.portrait{height:clamp(92px,16vw,160px);display:grid;place-items:center;background-image:linear-gradient(0deg,#131b3377,#20183900),url('assets/moon-sakura.jpg');background-size:auto,300% auto;background-repeat:no-repeat;font-size:34px}
+.hero:nth-child(1) .portrait{background-position:center,left 26%;background-color:#2b535f}
+.hero:nth-child(2) .portrait{background-position:center,center 26%;background-color:#4f4166}
+.hero:nth-child(3) .portrait{background-position:center,right 26%;background-color:#704450}
+.hero-info{padding:10px 9px 12px}.hero-info strong{display:block;font-size:15px}.hero-info small{font-size:11px;color:#c0c7df;display:block;margin-top:4px;line-height:1.5}
+.primary{padding:13px 26px;background:linear-gradient(110deg,#dbb8ff,#a4e0db);color:#172137;border:0;border-radius:9px;font-weight:800}
+.secondary{padding:11px 18px;background:#25334f;border:1px solid #69789b;border-radius:9px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:18px}
+#best{font-size:12px;color:#cfbfeb}
+#hud{position:fixed;z-index:2;top:max(12px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));display:none;pointer-events:none}
+.hudrow{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.hudbox{background:#111b32e6;border:1px solid #8494b263;border-radius:10px;padding:9px 11px;min-width:142px;box-shadow:0 4px 14px #04071855}
+.hudbox b{font-size:15px}.small{font-size:11px;color:var(--muted)}.meter{height:6px;background:#30314a;border-radius:6px;overflow:hidden;margin-top:5px}.meter i{height:100%;display:block;background:#83e6bd;width:100%}.xp i{background:#b6a3ff}
+#time{font-variant-numeric:tabular-nums;text-align:center;font-size:23px;font-weight:800;color:#e9d6ff}
+#pauseBtn{pointer-events:auto;width:43px;height:43px;background:#111b32e6;border:1px solid #8494b280;border-radius:10px;font-size:19px}
+#skills{padding:7px 10px;margin-top:7px;width:max-content;max-width:100%;background:#111b32d9;border-radius:7px;color:#e9d6ff;font-size:12px}
+#bossBar{display:none;width:min(380px,80vw);margin:12px auto;text-align:center;text-shadow:0 2px 2px black}.bossmeter i{background:#f77aaf}
+#joy{position:fixed;display:none;left:0;top:0;width:88px;height:88px;border:2px solid #d2dcff83;border-radius:50%;background:#17223855;z-index:3;pointer-events:none;transform:translate(-50%,-50%)}
+#knob{position:absolute;left:50%;top:50%;width:36px;height:36px;border-radius:50%;background:#d5c8f0a0;transform:translate(-50%,-50%)}
+#tip{position:fixed;bottom:max(14px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);color:#e7e4ff;font-size:12px;text-shadow:0 2px 4px black;background:#0f1b2dc9;padding:8px 14px;border-radius:20px;pointer-events:none;display:none;white-space:nowrap}
+.dialog{background:var(--panel);border:1px solid #a395cb;border-radius:16px;padding:24px;width:min(560px,100%);box-shadow:0 18px 80px #06081dcc;text-align:center;margin:auto}
+.dialog h2{font-size:25px;color:#e6ccff}
+.upgrades{display:grid;gap:9px;text-align:left;margin:18px 0 5px}
+.upgrade{display:flex;gap:12px;align-items:center;background:#25344e;border:1px solid #7182a9;border-radius:10px;padding:12px;text-align:left}
+.upgrade:hover{border-color:#d7b9ff}.upgrade .icon{display:grid;place-items:center;width:40px;height:40px;flex-shrink:0;background:#495076;border-radius:8px;font-size:22px}.upgrade small{display:block;color:#c3cce4;margin-top:2px}
+#toast{position:fixed;top:27%;left:50%;transform:translateX(-50%);z-index:4;pointer-events:none;font-weight:800;color:#fee0ff;text-shadow:0 2px 4px black;text-align:center;white-space:nowrap}
+@media(max-width:600px){#menu{background-image:linear-gradient(0deg,#0c1427 2%,#11182cde 51%,#17213944 100%),url('assets/moon-sakura.jpg');background-position:center,center top;background-size:cover,auto 55%;background-repeat:no-repeat}.menu-inner{margin:auto 0 8px;padding:8px 0}.subtitle{margin-bottom:14px}.choices{gap:6px}.hero-info{padding:7px}.hero-info strong{font-size:13px}.hero-info small{font-size:10px}.portrait{height:100px}.hudbox{min-width:112px;padding:7px}.hudbox b{font-size:13px}#time{font-size:21px}.dialog{padding:18px}.actions .primary{flex:1}.desc{font-size:13px}}
+@media(max-height:450px) and (orientation:landscape){.menu-inner{padding:8px}.portrait{height:60px}h1{font-size:32px}.subtitle{margin-bottom:8px}.desc{margin:5px 0 8px}.actions{margin-top:8px}.hero-info{padding:6px}.dialog{padding:12px}.upgrades{margin:9px 0}.upgrade{padding:7px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud"><div class="hudrow"><div class="hudbox"><b id="heroName"></b>　<span id="lv" class="small"></span><div class="meter"><i id="hpBar"></i></div><span id="hpText" class="small"></span><div class="meter xp"><i id="xpBar"></i></div><span id="xpText" class="small"></span></div><div class="hudbox" style="min-width:76px"><div id="time">03:00</div><div class="small" id="kills" style="text-align:center"></div></div><button id="pauseBtn" aria-label="暫停">Ⅱ</button></div><div id="skills"></div><div id="bossBar"><b>月蝕之主</b><div class="meter bossmeter"><i id="bossHealth"></i></div></div></div>
+<div id="joy"><div id="knob"></div></div><div id="tip"></div><div id="toast" role="status"></div>
+<section id="menu" class="overlay show"><main class="menu-inner"><span class="eyebrow">STAR ADVENTURE / V0.3</span><h1>星野冒險</h1><p class="subtitle">月櫻之夜</p><p class="desc">穿越被月蝕侵染的櫻林，收集星晶，進化你的法術。生存三分鐘並擊敗月蝕之主。</p><h2>選擇冒險者</h2><div class="choices">
+<button type="button" class="hero selected" data-hero="0" aria-pressed="true"><div class="portrait"></div><div class="hero-info"><strong>星璃</strong><small>星光法杖<br>均衡 · 追蹤星彈</small></div></button>
+<button type="button" class="hero" data-hero="1" aria-pressed="false"><div class="portrait"></div><div class="hero-info"><strong>夜汐</strong><small>月輪魔法<br>高速 · 扇形散射</small></div></button>
+<button type="button" class="hero" data-hero="2" aria-pressed="false"><div class="portrait"></div><div class="hero-info"><strong>緋櫻</strong><small>櫻刃劍術<br>堅韌 · 穿透劍氣</small></div></button></div><div class="actions"><button class="primary" id="start" type="button">開始冒險</button><span id="best">本機最佳紀錄：—</span></div><p class="small">單人測試版 · WASD／方向鍵，手機拖曳移動 · 自動攻擊</p><noscript><p>請使用允許 JavaScript 的瀏覽器開啟遊戲。</p></noscript></main></section>
+<section id="upgradeMenu" class="overlay"><div class="dialog"><span class="eyebrow">LEVEL UP</span><h2 id="levelTitle">星力覺醒</h2><p class="desc">選擇一項強化，戰鬥將暫停直到選擇完成。</p><div id="upgradeChoices" class="upgrades"></div></div></section>
+<section id="pauseMenu" class="overlay"><div class="dialog"><h2>暫停冒險</h2><p class="desc">準備好後繼續。</p><div class="actions" style="justify-content:center"><button id="resume" class="primary">繼續冒險</button><button id="quit" class="secondary">返回主選單</button></div></div></section>
+<section id="endMenu" class="overlay"><div class="dialog"><span class="eyebrow">ADVENTURE RESULT</span><h2 id="resultTitle"></h2><p id="resultStats" class="desc"></p><div class="actions" style="justify-content:center"><button id="retry" class="primary">再玩一次</button><button id="home" class="secondary">返回主選單</button></div></div></section>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), c=$('c'), g=c.getContext('2d'), TAU=Math.PI*2, DURATION=180;
+const heroes=[
+ {name:'星璃',weapon:'星光法杖',hp:110,speed:82,damage:22,rate:.54,shots:1,pierce:0,color:'#9ce6e2',hair:'#31375e',bullet:'#a0f5df'},
+ {name:'夜汐',weapon:'月輪魔法',hp:85,speed:94,damage:13,rate:.52,shots:3,pierce:0,color:'#b8a0ef',hair:'#b8a6e0',bullet:'#e0b8ff'},
+ {name:'緋櫻',weapon:'櫻刃劍術',hp:140,speed:78,damage:30,rate:.75,shots:1,pierce:2,color:'#eaa6af',hair:'#a85270',bullet:'#ffbacd'}
+];
+const upgrades=[
+ {id:'power',name:'星力增幅',icon:'✧',desc:'傷害 +30%',apply:p=>p.damage*=1.3},
+ {id:'haste',name:'流光',icon:'↯',desc:'攻擊間隔縮短 18%',ok:p=>p.rate>.15,apply:p=>p.rate=Math.max(.12,p.rate*.82)},
+ {id:'multi',name:'星雨',icon:'✦',desc:'每次攻擊額外發射 1 枚投射物',ok:p=>p.shots<7,apply:p=>p.shots++},
+ {id:'pierce',name:'破界',icon:'➶',desc:'投射物多穿透 1 個敵人',ok:p=>p.pierce<5,apply:p=>p.pierce++},
+ {id:'magnet',name:'引星',icon:'◇',desc:'星晶吸收範圍 +24',ok:p=>p.magnet<130,apply:p=>p.magnet+=24},
+ {id:'heart',name:'月下祝福',icon:'♥',desc:'最大生命 +25，回復 40 生命',apply:p=>{p.max+=25;p.hp=Math.min(p.max,p.hp+40)}},
+ {id:'speed',name:'櫻風步',icon:'≈',desc:'移動速度 +12%',ok:p=>p.speed<155,apply:p=>p.speed*=1.12},
+ {id:'nova',name:'星環護體',icon:'❋',desc:'每 3 秒釋放近身星環，升級提高傷害',ok:p=>p.nova<5,apply:p=>p.nova++}
+];
+let hudAt=0,W=320,H=240,p=null,m=[],b=[],xp=[],hazards=[],fx=[],t=0,spawn=0,cd=0,eliteAt=30,bossSpawned=false,bossKilled=false,boss=null,phase='menu',selected=0,clock=0,last=0,keys={},pointer=null,joy={x:0,y:0,dx:0,dy:0},nextId=1,toastUntil=0,record=0;
+try{record=Number(localStorage.getItem('star_best_v03'))||0}catch{}
+function best(){ $('best').textContent='本機最佳擊殺：'+record; }best();
+function resize(){const r=c.getBoundingClientRect();W=c.width=Math.max(176,Math.floor(r.width/2));H=c.height=Math.max(150,Math.floor(r.height/2));g.imageSmoothingEnabled=false;}addEventListener('resize',resize);resize();
+function show(id){document.querySelectorAll('.overlay').forEach(el=>el.classList.toggle('show',el.id===id));}
+function release(){keys={};pointer=null;joy.dx=joy.dy=0;$('joy').style.display='none'}
+function titleToast(s){$('toast').textContent=s;toastUntil=performance.now()+1900}
+function setHero(i){selected=i;document.querySelectorAll('.hero').forEach((el,j)=>{el.classList.toggle('selected',i===j);el.setAttribute('aria-pressed',String(i===j))})}
+document.querySelectorAll('.hero').forEach((el,i)=>el.addEventListener('click',()=>setHero(i)));
+function start(){const h=heroes[selected];p={...h,x:0,y:0,max:h.hp,hp:h.hp,lv:1,xp:0,kills:0,magnet:46,nova:0,novaCD:0,upgrades:{},inv:0,face:1,moving:false};m=[];b=[];xp=[];hazards=[];fx=[];t=spawn=cd=0;eliteAt=30;bossSpawned=bossKilled=false;boss=null;nextId=1;phase='play';release();show('');$('hud').style.display='block';$('tip').textContent='拖曳畫面移動・技能自動發射';$('tip').style.display='block';$('toast').textContent='';updateHUD();last=performance.now();}
+function menu(){phase='menu';release();p=null;m=[];b=[];xp=[];hazards=[];fx=[];boss=null;show('menu');$('hud').style.display='none';$('tip').style.display='none';$('toast').textContent='';best()}
+function pause(){if(phase!=='play')return;phase='pause';release();show('pauseMenu')}
+function resume(){if(phase!=='pause')return;phase='play';release();show('');last=performance.now()}
+$('start').addEventListener('click',start);$('pauseBtn').addEventListener('click',pause);$('resume').addEventListener('click',resume);$('quit').addEventListener('click',menu);$('home').addEventListener('click',menu);$('retry').addEventListener('click',start);
+addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)&&phase==='play')e.preventDefault();if(e.key==='Escape'){if(phase==='play')pause();else if(phase==='pause')resume();return}keys[e.key.toLowerCase()]=true});
+addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false});addEventListener('blur',release);document.addEventListener('visibilitychange',()=>{if(document.hidden){release();pause()}});
+c.addEventListener('pointerdown',e=>{if(phase!=='play'||pointer!==null)return;pointer=e.pointerId;joy.x=e.clientX;joy.y=e.clientY;joy.dx=joy.dy=0;const j=$('joy');j.style.left=joy.x+'px';j.style.top=joy.y+'px';j.style.display='block';$('knob').style.transform='translate(-50%,-50%)';try{c.setPointerCapture(e.pointerId)}catch{}});
+c.addEventListener('pointermove',e=>{if(e.pointerId!==pointer)return;let x=e.clientX-joy.x,y=e.clientY-joy.y,d=Math.max(34,Math.hypot(x,y));joy.dx=x/d;joy.dy=y/d;$('knob').style.transform='translate(-50%,-50%) translate('+joy.dx*25+'px,'+joy.dy*25+'px)'});
+for(const event of ['pointerup','pointercancel','lostpointercapture'])c.addEventListener(event,e=>{if(e.pointerId===pointer){pointer=null;joy.dx=joy.dy=0;$('joy').style.display='none'}});
+function input(){let x=+(!!(keys.d||keys.arrowright))-+(!!(keys.a||keys.arrowleft)),y=+(!!(keys.s||keys.arrowdown))-+(!!(keys.w||keys.arrowup));if(pointer!==null){x=joy.dx;y=joy.dy}let d=Math.max(1,Math.hypot(x,y));return{x:x/d,y:y/d}}
+const distance=(a,z)=>Math.hypot(a.x-z.x,a.y-z.y);
+function spawnEnemy(kind){let a=Math.random()*TAU,r=kind==='boss'?125:Math.max(115,Math.min(240,Math.max(W,H)*.52));let base=kind==='boss'?620:kind==='elite'?120:kind==='wisp'?22:kind==='bat'?18:32;let hp=base+(kind==='boss'?0:Math.floor(t/30)*6);let e={id:nextId++,kind,x:p.x+Math.cos(a)*r,y:p.y+Math.sin(a)*r,hp,max:hp,r:kind==='boss'?18:kind==='elite'?10:kind==='bat'?6:7,speed:kind==='boss'?26:kind==='elite'?28:kind==='bat'?44:kind==='wisp'?26:20,shot:2.4,flash:0};m.push(e);if(kind==='boss'){boss=e;bossSpawned=true;titleToast('警告：月蝕之主降臨！')}return e}
+function burst(x,y,col,count=5){for(let i=0;i<count&&fx.length<220;i++){const a=Math.random()*TAU;fx.push({x,y,dx:Math.cos(a)*(12+Math.random()*26),dy:Math.sin(a)*(12+Math.random()*26),life:.2+Math.random()*.35,color:col})}}
+function hurt(v){if(p.inv>0||p.hp<=0)return;p.hp=Math.max(0,p.hp-v);p.inv=.65;burst(p.x,p.y,'#ff8e9e',9)}
+function hit(e,d){if(e.hp<=0)return;e.hp-=d;e.flash=.08;if(e.hp<=0){p.kills++;xp.push({x:e.x,y:e.y,v:e.kind==='boss'?25:e.kind==='elite'?6:1});burst(e.x,e.y,e.kind==='boss'?'#ff9ccb':'#d3adff',e.kind==='boss'?25:7);if(e.kind==='boss'){bossKilled=true;titleToast('月蝕之主已擊破！')}}}
+function shoot(){let target=null,range=Infinity;for(let e of m){if(e.hp<=0)continue;let d=distance(p,e);if(d<range){range=d;target=e}}if(!target||range>320)return;if(t>=180&&boss&&boss.hp>0&&distance(p,boss)<270){target=boss;range=distance(p,boss)}let a=Math.atan2(target.y-p.y,target.x-p.x);for(let i=0;i<p.shots;i++){let ang=a+(i-(p.shots-1)/2)*.18;b.push({x:p.x,y:p.y,dx:Math.cos(ang)*235,dy:Math.sin(ang)*235,life:1.5,damage:p.damage,pierce:p.pierce,hit:[],color:p.bullet,homing:selected===0&&i===Math.floor(p.shots/2)})}cd=p.rate}
+function enemyShot(e){if(hazards.length>240)return;const a=Math.atan2(p.y-e.y,p.x-e.x),count=e.kind==='boss'?9:3;for(let i=0;i<count;i++){let ang=e.kind==='boss'?a+i*TAU/count:a+(i-1)*.23;hazards.push({x:e.x,y:e.y,dx:Math.cos(ang)*62,dy:Math.sin(ang)*62,life:4.5,r:e.kind==='boss'?4:3})}}
+function levelUp(){if(p.xp<p.lv*3||phase!=='play')return;p.xp-=p.lv*3;p.lv++;p.hp=Math.min(p.max,p.hp+7);phase='upgrade';release();$('levelTitle').textContent='Lv.'+p.lv+'｜星力覺醒';const valid=upgrades.filter(u=>!u.ok||u.ok(p));for(let i=valid.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[valid[i],valid[j]]=[valid[j],valid[i]]}const host=$('upgradeChoices');host.replaceChildren();for(let u of valid.slice(0,3)){const el=document.createElement('button');el.className='upgrade';el.type='button';el.innerHTML='<span class="icon">'+u.icon+'</span><span><b>'+u.name+'</b><small>'+u.desc+'</small></span>';el.addEventListener('click',()=>{if(phase!=='upgrade')return;u.apply(p);p.upgrades[u.name]=(p.upgrades[u.name]||0)+1;phase='play';show('');updateHUD();last=performance.now();levelUp()},{once:true});host.append(el)}show('upgradeMenu');updateHUD()}
+function finish(win){phase='end';release();if(p.kills>record){record=p.kills;try{localStorage.setItem('star_best_v03',String(record))}catch{}}$('resultTitle').textContent=win?'月櫻森林得救了！':'冒險結束';$('resultStats').textContent=p.name+' · Lv.'+p.lv+' · 擊殺 '+p.kills+' 隻 · 生存 '+Math.floor(t)+' 秒';$('tip').style.display='none';$('toast').textContent='';show('endMenu')}
+function update(dt){t+=dt;const v=input();p.x+=v.x*p.speed*dt;p.y+=v.y*p.speed*dt;p.moving=Math.hypot(v.x,v.y)>.04;if(v.x!==0)p.face=Math.sign(v.x);p.inv=Math.max(0,p.inv-dt);
+spawn-=dt;if(t<180&&spawn<=0&&m.length<145){const n=Math.random();spawnEnemy(t>35&&n<.26?'bat':n<.6?'wisp':'slime');spawn=Math.max(.28,.96-t*.0036)}
+if(t>=eliteAt&&eliteAt<=120){spawnEnemy('elite');eliteAt+=30}
+if(t>=150&&!bossSpawned)spawnEnemy('boss');
+cd-=dt;if(cd<=0)shoot();
+for(let e of m){if(e.hp<=0)continue;let a=Math.atan2(p.y-e.y,p.x-e.x),d=distance(e,p),s=e.speed+Math.min(13,t*.055)+(e.kind==='boss'&&d>155?Math.min(70,(d-155)*.75):0);e.x+=Math.cos(a)*s*dt;e.y+=Math.sin(a)*s*dt;e.flash=Math.max(0,e.flash-dt);if(d<e.r+7)hurt(e.kind==='boss'?19:e.kind==='elite'?13:8);if(e.kind==='boss'||e.kind==='elite'){e.shot-=dt;if(e.shot<=0&&d<300){enemyShot(e);e.shot=e.kind==='boss'?2.1:3.9}}}
+for(let v of b){if(v.homing){let en=null,d=110;for(let e of m){let l=distance(e,v);if(e.hp>0&&!v.hit.includes(e.id)&&l<d){d=l;en=e}}if(en){let a=Math.atan2(en.y-v.y,en.x-v.x);v.dx=v.dx*(1-dt*5)+Math.cos(a)*235*dt*5;v.dy=v.dy*(1-dt*5)+Math.sin(a)*235*dt*5}}v.x+=v.dx*dt;v.y+=v.dy*dt;v.life-=dt;for(let e of m){if(v.life>0&&e.hp>0&&!v.hit.includes(e.id)&&distance(v,e)<e.r+4){hit(e,v.damage);v.hit.push(e.id);if(v.pierce--<=0){v.life=0;break}}}}
+for(let v of hazards){v.x+=v.dx*dt;v.y+=v.dy*dt;v.life-=dt;if(v.life>0&&distance(v,p)<v.r+6){hurt(12);v.life=0}}
+if(p.nova>0){p.novaCD-=dt;if(p.novaCD<=0){p.novaCD=3;let r=36+p.nova*7;for(let e of m)if(e.hp>0&&distance(p,e)<r)hit(e,15+p.nova*20);fx.push({x:p.x,y:p.y,life:.35,ring:r,color:'#9ce6e2'})}}
+for(let e of xp){let d=distance(e,p);if(d<p.magnet&&d>0){const speed=Math.min(150,d/dt);e.x+=(p.x-e.x)/d*speed*dt;e.y+=(p.y-e.y)/d*speed*dt}if(distance(e,p)<9){p.xp+=e.v;e.v=0}}
+for(let f of fx){f.life-=dt;if(!f.ring){f.x+=f.dx*dt;f.y+=f.dy*dt}}
+m=m.filter(e=>e.hp>0&&(e.kind==='boss'||distance(e,p)<650));b=b.filter(v=>v.life>0);hazards=hazards.filter(v=>v.life>0);xp=xp.filter(e=>e.v).slice(-450);fx=fx.filter(f=>f.life>0);
+if(p.hp<=0){finish(false);return}if(t>=180&&bossKilled){finish(true);return}levelUp();
+}
+function updateHUD(){if(!p)return;$('heroName').textContent=p.name;$('lv').textContent='Lv.'+p.lv;$('hpBar').style.width=Math.max(0,p.hp/p.max*100)+'%';$('hpText').textContent=Math.ceil(p.hp)+' / '+p.max+' HP';$('xpBar').style.width=Math.min(100,p.xp/(p.lv*3)*100)+'%';$('xpText').textContent=p.xp+' / '+p.lv*3+' 星晶';const left=Math.max(0,Math.ceil(DURATION-t));$('time').textContent=t>=180&&!bossKilled?'首領戰':String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0');$('kills').textContent='擊殺 '+p.kills;$('skills').textContent=[p.weapon,...Object.entries(p.upgrades).map(([k,v])=>k+' '+v)].join(' · ');$('bossBar').style.display=boss&&boss.hp>0?'block':'none';if(boss)$('bossHealth').style.width=Math.max(0,boss.hp/boss.max*100)+'%';if(t>10)$('tip').style.display='none'}
+function rnd(x,y){let k=Math.sin(x*12.9898+y*78.233)*43758.5453;return k-Math.floor(k)}
+function draw(){let ox=W/2-(p?p.x:0),oy=H/2-(p?p.y:0);g.fillStyle='#263849';g.fillRect(0,0,W,H);
+function box(x,y,w,h,color){g.fillStyle=color;g.fillRect(Math.round(x+ox),Math.round(y+oy),w,h)}
+function rect(x,y,w,h,color){box(x-w/2,y-h/2,w,h,color)}
+function oval(x,y,rx,ry,color){g.fillStyle=color;g.beginPath();g.ellipse(x+ox,y+oy,rx,ry,0,0,TAU);g.fill()}
+const trees=[];for(let x=Math.floor(-ox/24)*24-24;x<W-ox+24;x+=24)for(let y=Math.floor(-oy/24)*24-24;y<H-oy+24;y+=24){let n=rnd(x,y);let path=Math.abs(Math.sin(x/128)*45-(y%240))<22;box(x,y,24,24,path?'#52516b':n>.5?'#304b50':'#2a424b');if(n>.3){box(x+6,y+13,1,3,'#668581');box(x+8,y+11,1,4,'#496c6a')}if(n>.72){rect(x+17,y+9,3,2,'#d09dc3');rect(x+17,y+8,1,4,'#f1c5d8')}if(n>.94&&!path)trees.push({x:x+12,y:y+11})}
+for(let z of trees){oval(z.x,z.y+8,12,5,'#152a36');rect(z.x,z.y+2,5,15,'#6e526a');rect(z.x-1,z.y+3,1,12,'#ad8597');for(let i=0;i<5;i++){let a=i*1.65;oval(z.x+Math.cos(a)*7,z.y-6+Math.sin(a)*5,9,7,i%2?'#ba86b3':'#976fa4')}rect(z.x-5,z.y-12,5,2,'#e5b9d4');rect(z.x+6,z.y-8,4,2,'#e9c1da')}
+if(!p)return;
+for(let e of xp){oval(e.x,e.y,5,5,'#9ce6d333');rect(e.x,e.y,4,6,'#83e6d9');rect(e.x,e.y-1,2,2,'#e8ffed')}
+for(let e of m){let z=e.r,hue=e.flash>0?'#fff1eb':e.kind==='boss'?'#db76b7':e.kind==='elite'?'#e2a96a':e.kind==='bat'?'#847cce':e.kind==='wisp'?'#92acf1':'#a7c993';oval(e.x,e.y+5,z,3,'#112236aa');let bob=Math.round(Math.sin(clock*9+e.id)*1.5);rect(e.x,e.y+bob,z*2,z*2-3,hue);rect(e.x,e.y-z/2+bob,z*2-3,z/2,'#ead5e355');if(e.kind==='bat'){rect(e.x-z,e.y-2+bob,6,4,hue);rect(e.x+z,e.y-2+bob,6,4,hue)}rect(e.x-z*.42,e.y+bob,2,3,'#292746');rect(e.x+z*.42,e.y+bob,2,3,'#292746');if(e.kind==='boss'||e.kind==='elite'){rect(e.x,e.y-z-5,z*2,3,'#3c254b');box(e.x-z,e.y-z-6,z*2*Math.max(0,e.hp/e.max),3,'#ff9eb9');rect(e.x,e.y-z-1,z,3,'#ffc9df')}}
+for(let v of b){oval(v.x,v.y,6,6,v.color+'44');rect(v.x,v.y,7,2,v.color);rect(v.x,v.y,2,7,v.color);rect(v.x,v.y,2,2,'#fff7df')}
+for(let v of hazards){oval(v.x,v.y,6,6,'#ff5a9c44');oval(v.x,v.y,v.r,v.r,'#ff6d9a');rect(v.x,v.y,2,2,'#fff')}
+let z=p,walk=z.moving?Math.round(Math.sin(clock*14)*2):0;
+oval(z.x,z.y+8,10,4,'#142436bb');if(!(z.inv>0&&Math.floor(clock*20)%2===0)){rect(z.x-3,z.y+7+walk,3,5,'#292741');rect(z.x+3,z.y+7-walk,3,5,'#292741');rect(z.x,z.y+3,13,10,z.color);rect(z.x,z.y+5,9,2,'#e7dbe8');rect(z.x,z.y-4,11,11,'#f8d8c7');rect(z.x,z.y-9,13,5,z.hair);rect(z.x-6,z.y-3,3,10,z.hair);rect(z.x+6,z.y-3,3,10,z.hair);rect(z.x-2,z.y-4,2,2,'#30334f');rect(z.x+3,z.y-4,2,2,'#30334f');rect(z.x+5,z.y-9,5,2,'#f7d79a');rect(z.x+9*z.face,z.y+2,2,13,'#d4bbd9');rect(z.x+9*z.face,z.y-5,5,3,z.bullet)}
+for(let f of fx){if(f.ring){g.strokeStyle=f.color;g.globalAlpha=Math.min(1,f.life/.35);g.beginPath();g.arc(f.x+ox,f.y+oy,f.ring*(1-f.life*.8),0,TAU);g.stroke();g.globalAlpha=1}else rect(f.x,f.y,2,2,f.color)}
+for(let i=0;i<24;i++){g.fillStyle='#efb9d555';g.fillRect((i*73+clock*9)%W,(i*49+clock*5)%H,2,1)}
+}
+function loop(now){let dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;clock=now/1000;if(phase==='play'){update(dt);if(now>=hudAt){updateHUD();hudAt=now+100}}if(phase!=='menu')draw();if(toastUntil&&now>toastUntil){$('toast').textContent='';toastUntil=0}requestAnimationFrame(loop)}last=performance.now();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
