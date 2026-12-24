@@ -67,6 +67,13 @@ function command(p,cmd,r=Math.random){
  default:return fail('未知操作');
  }
 }
+// 僅供開發者自己的測試存檔。線上模式必須先在伺服器驗證角色；不得直接公開為玩家指令。
+function developerCommand(profile,op,r=Math.random){
+ if(op==='gold'){profile.gold=Math.min(1000000,profile.gold+10000);return {ok:true,message:'測試星幣 +10,000'}}
+ if(op==='unlock'){profile.unlocked=stages.length-1;return {ok:true,message:'已解鎖全部關卡（不更改通關紀錄）'}}
+ if(op==='gear'){if(profile.bag.length+5>BAG_MAX)return {ok:false,message:'背包至少需要五格空間'};for(let slot=0;slot<5;slot++)profile.bag.push(makeItem(profile,r,stages.length-1,3,slot));return {ok:true,message:'已發放五件滿級傳說測試裝備'}}
+ return {ok:false,message:'未知測試指令'}
+}
 const upgrades=[
  {name:'星力增幅',desc:'傷害 +30%',icon:'✦',apply:p=>p.damage*=1.3},
  {name:'流光',desc:'攻擊間隔縮短 18%',icon:'↯',ok:p=>p.rate>.11,apply:p=>p.rate=Math.max(.1,p.rate*.82)},
@@ -132,5 +139,5 @@ function settle(profile,s,r=Math.random){if(s.phase!=='end')throw Error('Run inc
 }
 // 重演必須逐筆驗證方向、步數與升級選項，拒絕未完成或超額遊戲。
 function replay(profile,stage,hero,seed,log){if(!Array.isArray(log)||log.length>20000)throw Error('invalid log');let s=newRun(profile,stage,hero,seed),max=Math.ceil((stages[stage].duration+76)*30);for(const entry of log){if(!Array.isArray(entry)||entry.length!==2||!entry.every(Number.isInteger))throw Error('invalid input');let [d,n]=entry;if(n===0){if(!choose(s,d))throw Error('invalid upgrade');continue}if(n<1||n>900||d<0||d>16||s.ticks+n>max)throw Error('invalid input range');for(let i=0;i<n;i++)if(!step(s,d))throw Error('input outside battle')}if(s.phase!=='end')throw Error('run not finished');return s}
-return {TAU,DT,BAG_MAX,heroes,stages,slots,rarity,affixes,upgrades,clone,rng,newProfile,validProfile,statsFor,itemName,intrinsic,equippedItems,sellValue,forgeCost,rerollCost,command,newRun,step,choose,settle,replay,dirFor,makeItem};
+return {TAU,DT,BAG_MAX,heroes,stages,slots,rarity,affixes,upgrades,clone,rng,newProfile,validProfile,statsFor,itemName,intrinsic,equippedItems,sellValue,forgeCost,rerollCost,command,newRun,step,choose,settle,replay,dirFor,makeItem,developerCommand};
 });

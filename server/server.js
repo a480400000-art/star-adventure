@@ -4,17 +4,33 @@
 'use strict';
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const E=require('../shared/engine.js'),ROOT=path.resolve(__dirname,'..'),DATA=path.resolve(process.env.STAR_DATA||path.join(__dirname,'data'));
-fs.mkdirSync(DATA,{recursive:true});const FILE=path.join(DATA,'profiles.json');
-let db={};try{db=JSON.parse(fs.readFileSync(FILE,'utf8'))}catch(e){if(e.code!=='ENOENT')throw e}
+fs.mkdirSync(DATA,{recursive:true,mode:0o700});const FILE=path.join(DATA,'accounts-v1.json');
+let db={users:{},sessions:{}};try{db=JSON.parse(fs.readFileSync(FILE,'utf8'))}catch(e){if(e.code!=='ENOENT')throw e}
 function persist(){const tmp=FILE+'.tmp';fs.writeFileSync(tmp,JSON.stringify(db),{mode:0o600});fs.renameSync(tmp,FILE)}
 const secret=()=>crypto.randomBytes(32).toString('hex'),hash=t=>crypto.createHash('sha256').update(t).digest('hex'),random=()=>crypto.randomInt(0,4294967296)/4294967296;
+const has=(x,k)=>Object.prototype.hasOwnProperty.call(x,k);
+const normalize=x=>typeof x==='string'?x.trim().toLowerCase():'';
+const validUser=x=>/^[a-z0-9_]{3,24}$/.test(x)&&!['__proto__','constructor','prototype'].includes(x);
+const validPassword=x=>typeof x==='string'&&x.length>=8&&x.length<=128;
+function makeAccount(username,password,role){let salt=crypto.randomBytes(16).toString('hex');return {id:secret().slice(0,12),username,role,salt,passwordHash:crypto.scryptSync(password,salt,64).toString('hex'),profile:E.newProfile(),active:null,lastResult:null}}
+function checkPassword(s,password){if(!validPassword(password))return false;let actual=crypto.scryptSync(password,s?.salt||'invalid-account-placeholder',64);return !!s&&crypto.timingSafeEqual(actual,Buffer.from(s.passwordHash,'hex'))}
+const developerName=normalize(process.env.STAR_DEVELOPER_USERNAME||'developer'),developerPassword=process.env.STAR_DEVELOPER_PASSWORD;
+if(!validUser(developerName))throw Error('STAR_DEVELOPER_USERNAME 格式錯誤');
+if(developerPassword!==undefined){if(!validPassword(developerPassword))throw Error('STAR_DEVELOPER_PASSWORD 必須 8 至 128 字元');if(!has(db.users,developerName)){db.users[developerName]=makeAccount(developerName,developerPassword,'developer');persist()}else if(db.users[developerName].role!=='developer')throw Error('開發者帳號名稱已被一般玩家使用，禁止自動升權')}
+const COOKIE='star_session',SESSION_MS=24*3600000;
+const cookieFlags='; Path=/api; HttpOnly; SameSite=Strict'+(process.env.STAR_SECURE_COOKIE==='1'?'; Secure':'');
+function sessionCookie(t){return COOKIE+'='+t+cookieFlags+'; Max-Age='+Math.floor(SESSION_MS/1000)}
+function clearCookie(){return COOKIE+'='+cookieFlags+'; Max-Age=0'}
+function readToken(req){const cookie=(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(COOKIE+'='));const t=cookie?.slice(COOKIE.length+1)||'';return /^[a-f0-9]{64}$/.test(t)?t:null}
+function getSession(req){const t=readToken(req),key=t?hash(t):null,v=key&&db.sessions[key];if(!v||v.expires<=Date.now()||!has(db.users,v.username))return null;return db.users[v.username]}
+function publicSession(s){return {username:s.username,role:s.role,profile:s.profile,activeRun:s.active?.id||null}}
+function issueSession(req,res,s){const old=readToken(req);if(old)delete db.sessions[hash(old)];const t=secret();for(const [key,v] of Object.entries(db.sessions))if(v.expires<=Date.now())delete db.sessions[key];db.sessions[hash(t)]={username:s.username,expires:Date.now()+SESSION_MS};persist();res.setHeader('Set-Cookie',sessionCookie(t));return respond(res,200,publicSession(s))}
 const rate=new Map();
 function limited(key,max,seconds){const now=Date.now();let v=rate.get(key);if(!v||now>v.until)v={n:0,until:now+seconds*1000};v.n++;rate.set(key,v);return v.n>max}
 setInterval(()=>{const now=Date.now();for(const [k,v] of rate)if(now>v.until)rate.delete(k)},60000).unref();
 function respond(res,status,body){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(body))}
 function error(res,status,message){return respond(res,status,{error:message})}
 function body(req){return new Promise((resolve,reject)=>{let chunks=[],bytes=0,done=false;req.on('data',c=>{if(done)return;bytes+=c.length;if(bytes>350000){done=true;reject(Error('請求超過限制'));req.resume()}else chunks.push(c)});req.on('end',()=>{if(done)return;try{const p=JSON.parse(Buffer.concat(chunks).toString('utf8')||'{}');if(!p||Array.isArray(p)||typeof p!=='object')throw Error();resolve(p)}catch{reject(Error('無效 JSON'))}});req.on('error',reject)})}
-function getSession(req){const m=/^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization||'');return m?db[hash(m[1])]:null}
 function logRejected(code,session,detail=''){console.warn(JSON.stringify({time:new Date().toISOString(),event:'reject',code,account:session?.id||null,detail:String(detail).slice(0,120)}))}
 function validRun(s,id){return s.active&&typeof id==='string'&&s.active.id===id&&Date.now()-s.active.issued<2*3600000}
 const server=http.createServer(async(req,res)=>{
@@ -22,18 +38,36 @@ const server=http.createServer(async(req,res)=>{
  const url=new URL(req.url,'http://localhost'),p=url.pathname,ip=req.socket.remoteAddress||'none';
  if(p.startsWith('/api/')){
   if(limited(ip+':api',160,60))return error(res,429,'請稍後再試');
-  if(req.method==='GET'&&p==='/api/status')return respond(res,200,{authoritative:true,version:'0.6',replay:true});
+  if(req.method==='GET'&&p==='/api/status')return respond(res,200,{authoritative:true,version:'0.6.1',replay:true,accounts:true});
   if(req.method!=='POST')return error(res,405,'Method not allowed');
+  if(req.headers['sec-fetch-site']==='cross-site')return error(res,403,'異常來源');
   if(req.headers.origin){const host=req.headers.host;try{if(new URL(req.headers.origin).host!==host)return error(res,403,'異常來源')}catch{return error(res,403,'異常來源')}}
   const data=await body(req);
-  if(p==='/api/session'){
-   let t=typeof data.token==='string'&&/^[a-f0-9]{64}$/.test(data.token)?data.token:null,s=t?db[hash(t)]:null;
-   if(!s){if(limited(ip+':new',10,3600))return error(res,429,'建立存檔過於頻繁');t=secret();s={id:secret().slice(0,12),profile:E.newProfile(),active:null,lastResult:null};db[hash(t)]=s;persist()}
-   return respond(res,200,{token:t,profile:s.profile,activeRun:s.active?.id||null});
+  if(p==='/api/register'||p==='/api/login'){
+   if(limited(ip+':auth',12,300))return error(res,429,'登入嘗試過於頻繁，請稍後再試');
+   const username=normalize(data.username),password=data.password;
+   if(!validUser(username)||!validPassword(password))return error(res,400,'帳號 3–24 位英數或底線，密碼 8–128 字元');
+   if(p==='/api/register'){
+    if(username===developerName||username==='developer'||has(db.users,username))return error(res,409,'此帳號不可使用');
+    if(limited(ip+':register',8,3600))return error(res,429,'註冊過於頻繁');
+    // 無論客戶端傳來何種 role，註冊永遠只建立一般玩家。
+    const s=makeAccount(username,password,'player');db.users[username]=s;return issueSession(req,res,s);
+   }
+   const s=has(db.users,username)?db.users[username]:null;
+   if(!checkPassword(s,password)){logRejected('login-failed',null);return error(res,401,'帳號或密碼錯誤')}
+   return issueSession(req,res,s);
   }
-  const s=getSession(req);if(!s)return error(res,401,'請重新連線');
+  if(p==='/api/logout'){const t=readToken(req);if(t){delete db.sessions[hash(t)];persist()}res.setHeader('Set-Cookie',clearCookie());return respond(res,200,{ok:true})}
+  const s=getSession(req);if(!s)return error(res,401,'請先登入');
+  if(p==='/api/session')return respond(res,200,publicSession(s));
   if(limited(s.id+':api',100,60))return error(res,429,'操作太頻繁');
   if(s.active&&Date.now()-s.active.issued>=2*3600000){s.active=null;persist()}
+  if(p==='/api/dev'){
+   if(s.role!=='developer'){logRejected('developer-permission-denied',s);return error(res,403,'只有開發者可以使用測試工具')}
+   if(s.active)return error(res,409,'請先結束或放棄目前冒險');
+   const r=E.developerCommand(s.profile,data.op,random);if(!r.ok)return error(res,400,r.message);
+   console.info(JSON.stringify({time:new Date().toISOString(),event:'developer-test',account:s.id,op:data.op}));persist();return respond(res,200,{profile:s.profile,message:r.message});
+  }
   if(p==='/api/command'){
    if(s.active)return error(res,409,'冒險進行中，不能修改裝備');const r=E.command(s.profile,data,random);if(!r.ok)return error(res,400,r.message);persist();return respond(res,200,{profile:s.profile,message:r.message});
   }
