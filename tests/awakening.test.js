@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict'),E=require('../shared/engine');
-const base=E.newProfile(),fresh=(stage=0,mode='normal')=>E.newRun({...E.clone(base),unlocked:5},stage,0,813,mode);
+const base=E.newProfile(),fresh=(stage=0,mode='normal')=>{let s=E.newRun({...E.clone(base),unlocked:5},stage,0,813,mode);s.contract='watch';return s};
 function pick(s,id){s.phase='upgrade';s.choiceKind='level';s.choices=[id];assert(E.choose(s,0))}
 const monster=(x=20,y=0)=>({id:9999,x,y,kind:'slime',hp:5000,max:5000,r:8,speed:0,shot:999,flash:0});
 for(let i=0;i<E.arts.length;i++){
@@ -34,7 +34,8 @@ function guided(profile,stage,seed,mode='normal'){
  const s=E.newRun(profile,stage,0,seed,mode),log=[];let merchants=0;for(let n=0;s.phase!=='end'&&n<30000;n++){
   if(s.phase==='upgrade'){
    let i;
-   if(s.choiceKind==='merchant'){merchants++;i=s.choices.findIndex(id=>!E.choiceCard(s,id).disabled&&!E.choiceCard(s,id).refresh);if(i<0)i=s.choices.length-1}
+   if(s.choiceKind==='contract'){i=0}
+   else if(s.choiceKind==='merchant'){merchants++;i=s.choices.findIndex(id=>!E.choiceCard(s,id).disabled&&!E.choiceCard(s,id).refresh);if(i<0)i=s.choices.length-1}
    else {let scores=s.choices.map(id=>{if(id>=E.upgrades.length){let a=E.arts[id-E.upgrades.length];return (s.p.arts[a.id]?.rank||0)*6+8}let u=E.upgrades[id];if(E.arts.some(a=>s.p.arts[a.id]?.rank===3&&!s.p.arts[a.id].evolved&&u.name===a.passive))return 100;return id===0?5:1});i=scores.indexOf(Math.max(...scores))}
    assert(E.choose(s,i));log.push([i,0]);continue;
   }

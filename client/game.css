@@ -129,3 +129,26 @@ button:disabled{cursor:not-allowed;opacity:.48}.primary{border:1px solid #eddbff
 .refine-status small{color:inherit}
 .refine-feedback{font-size:12px;line-height:1.5;margin:8px 0 0;overflow-wrap:anywhere}
 @media(max-width:620px){.sale-panel,.refine-guide{padding:12px}.sale-bottom>button{width:100%}.sale-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.rate-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.refine-status{padding:7px}}
+
+/* V0.8: quick-run tools, job identities and replayable challenge contracts. */
+.guild-guide{display:grid;grid-template-columns:1.1fr 1fr;gap:16px;background:#23314be0;border:1px solid #7287ad59;padding:14px;border-radius:12px;margin-bottom:16px}
+.guild-guide strong{font-size:14px;color:#dfd5ff}
+.guild-guide p{font-size:12px;line-height:1.6;color:#bac7df;margin:5px 0}
+.mastery-goals{display:flex;flex-wrap:wrap;gap:4px 9px}
+.mastery-goals span{font-size:11px;color:#eddaaa}
+.mastery-row{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:7px 0;margin-top:4px;color:#b8c4da;font-size:11px;border-top:1px solid #8496b126}
+.mastery-row>div{display:flex;gap:6px}
+.mastery-pip{color:#8793ac;font-size:15px}
+.mastery-pip.earned{color:#ffdd99;text-shadow:0 0 9px #ffd08a88}
+.hero-trait{font-size:12px;color:#ecc7ff;border-radius:6px;background:#2a244c;display:grid;gap:4px;padding:6px 8px;margin:6px 0}
+.hero-trait b{font-size:12px}.hero-trait small{font-size:11px;line-height:1.45;color:#decde9}
+#contractStatus{display:table;padding:4px 8px;border-radius:7px;background:#211c37dd;color:#ebd4ff;border:1px solid #8e74b56b;font-size:11px;margin-top:5px}
+#dashBtn{position:fixed;bottom:max(158px,calc(env(safe-area-inset-bottom) + 148px));right:max(20px,env(safe-area-inset-right));width:82px;height:66px;border-radius:14px;display:none;place-items:center;pointer-events:auto;touch-action:none;color:#bdcbe4;background:#18233de3;border:1px solid #849bc488;font-size:14px;font-weight:800;box-shadow:0 5px 15px #090d1c9c;user-select:none}
+#dashBtn.ready{background:linear-gradient(145deg,#d6c8ff,#99e4f1);color:#1a2440;border-color:#e4f6ff;box-shadow:0 0 21px #a8d7fd72}
+#dashBtn:disabled{opacity:.7}
+.contract-upgrade{border-color:#b5a0eea0;background:linear-gradient(120deg,#332952,#1d2b47)}
+.contract-upgrade:nth-child(2){border-color:#e6bb86a0}
+.contract-upgrade:nth-child(3){border-color:#e9a2c7a0}
+.contract-summary,.earned-mastery{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;padding:10px;margin:8px 0;border:1px solid #9d82cc60;border-radius:8px;background:#27213a;font-size:13px;color:#ebd7ff}
+.earned-mastery{display:grid;gap:5px;color:#ffdf9b;background:#332e2b;border-color:#d5b87a70}
+@media(max-width:620px){.guild-guide{grid-template-columns:1fr;gap:8px;padding:11px}#contractStatus{font-size:10px}#dashBtn{width:69px;height:59px;bottom:max(124px,calc(env(safe-area-inset-bottom) + 114px));right:14px;font-size:12px}.hero-trait{padding:5px}.mastery-goals{gap:3px}}

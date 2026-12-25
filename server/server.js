@@ -87,7 +87,7 @@ const server=http.createServer(async(req,res)=>{
    try{
     // 先快速驗證輸入總長、最短實際遊玩時間，再重演；任何額外傷害/金幣欄位都不採用。
     if(!Array.isArray(data.log)||data.log.length>20000)throw Error('輸入長度異常');
-    let ticks=0;for(const x of data.log){if(!Array.isArray(x)||x.length!==2||!x.every(Number.isInteger)||x[1]<0||x[1]>900)throw Error('輸入格式異常');ticks+=x[1]}
+    let ticks=0;for(const x of data.log){if(!Array.isArray(x)||x.length!==2||!x.every(Number.isInteger)||x[1]<0||x[1]>900||x[0]<0||(x[1]>0&&x[0]>E.MAX_INPUT))throw Error('輸入格式異常');ticks+=x[1]}
     if(ticks>(E.runLimit(a.stage,a.mode)+1)*30||ticks*1000/30>Date.now()-a.issued+1800)throw Error('戰鬥時間不合理');
     battle=E.replay(a.snapshot,a.stage,a.hero,a.seed,data.log,a.mode);
    }catch(e){logRejected('replay-invalid',s,e.message);s.active=null;persist();return error(res,422,'驗證未通過：'+e.message)}

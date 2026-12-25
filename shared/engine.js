@@ -1,17 +1,17 @@
-/* 星野冒險 V0.7｜© 2026 風風，保留所有權利。
+/* 星野冒險 V0.8｜© 2026 風風，保留所有權利。
  * 客戶端與伺服器共用的確定性戰鬥規則；不依賴 DOM、系統時間或網路。
  * 伺服器用相同種子與輸入紀錄重演，禁止信任玩家上傳的傷害、金幣、掉落與通關數值。 */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.StarEngine=api})(typeof globalThis!=='undefined'?globalThis:this,function(){
 'use strict';
-const VERSION='0.7.2', ENDLESS_LIMIT=600, TAU=Math.PI*2, DT=1/30, BAG_MAX=72;
+const VERSION='0.8.0', ENDLESS_LIMIT=600, TAU=Math.PI*2, DT=1/30, BAG_MAX=72, DASH_FLAG=17, MAX_INPUT=33, DASH_COOLDOWN=4.5;
 const heroes=[
- {name:'星璃',job:'星光法師',weapon:'追蹤星彈',desc:'追蹤星光魔彈，穩定遠距攻擊。',hp:110,speed:83,damage:23,rate:.52,shots:1,pierce:0,mode:'homing',color:'#9ce6e2',crit:.08,armor:0,regen:0},
- {name:'夜汐',job:'月輪魔女',weapon:'月輪散射',desc:'三重月輪，適合清理群怪。',hp:92,speed:94,damage:15,rate:.63,shots:3,pierce:0,mode:'fan',color:'#c5a9ff',crit:.07,armor:0,regen:0},
- {name:'緋櫻',job:'櫻刃劍士',weapon:'櫻刃劍氣',desc:'穿透劍氣，高生命、群體斬擊。',hp:140,speed:83,damage:35,rate:.73,shots:2,pierce:2,mode:'blade',color:'#ffabc8',crit:.08,armor:.05,regen:0},
- {name:'翠羽',job:'疾風弓手',weapon:'風之箭',desc:'高速遠射，較高暴擊與射程。',hp:95,speed:101,damage:24,rate:.47,shots:1,pierce:1,mode:'arrow',color:'#b7f0bc',crit:.23,armor:0,regen:0},
- {name:'銀曜',job:'聖盾騎士',weapon:'月盾震波',desc:'近距離範圍震波，減傷與高生命。',hp:180,speed:74,damage:39,rate:.72,shots:1,pierce:2,mode:'shield',color:'#ffe2a1',crit:.05,armor:.24,regen:.4},
- {name:'晨曦',job:'祝禱祭司',weapon:'聖光祈禱',desc:'每秒恢復生命，聖光彈與治療。',hp:125,speed:84,damage:23,rate:.58,shots:2,pierce:0,mode:'heal',color:'#ffe2bb',crit:.07,armor:.08,regen:2.2},
- {name:'幽紫',job:'幻影刺客',weapon:'影刃連擊',desc:'迅捷雙刃，高暴擊、近程高速。',hp:98,speed:112,damage:19,rate:.34,shots:2,pierce:1,mode:'dagger',color:'#d9a4ff',crit:.31,armor:0,regen:0}
+ {name:'星璃',job:'星光法師',trait:'星術親和',traitDesc:'所有星術傷害 +15%',weapon:'追蹤星彈',desc:'追蹤星光魔彈，穩定遠距攻擊。',hp:110,speed:83,damage:23,rate:.52,shots:1,pierce:0,mode:'homing',color:'#9ce6e2',crit:.08,armor:0,regen:0},
+ {name:'夜汐',job:'月輪魔女',trait:'月相共鳴',traitDesc:'元素共鳴額外傷害 +30%',weapon:'月輪散射',desc:'三重月輪，適合清理群怪。',hp:92,speed:94,damage:15,rate:.63,shots:3,pierce:0,mode:'fan',color:'#c5a9ff',crit:.07,armor:0,regen:0},
+ {name:'緋櫻',job:'櫻刃劍士',trait:'櫻刃近戰',traitDesc:'75 距離內的敵人受到傷害 +16%',weapon:'櫻刃劍氣',desc:'穿透劍氣，高生命、群體斬擊。',hp:140,speed:83,damage:35,rate:.73,shots:2,pierce:2,mode:'blade',color:'#ffabc8',crit:.08,armor:.05,regen:0},
+ {name:'翠羽',job:'疾風弓手',trait:'追風狙擊',traitDesc:'85 距離外的敵人受到傷害 +22%',weapon:'風之箭',desc:'高速遠射，較高暴擊與射程。',hp:95,speed:101,damage:24,rate:.47,shots:1,pierce:1,mode:'arrow',color:'#b7f0bc',crit:.23,armor:0,regen:0},
+ {name:'銀曜',job:'聖盾騎士',trait:'月盾堅毅',traitDesc:'受傷後無敵時間延長至 1.05 秒',weapon:'月盾震波',desc:'近距離範圍震波，減傷與高生命。',hp:180,speed:74,damage:39,rate:.72,shots:1,pierce:2,mode:'shield',color:'#ffe2a1',crit:.05,armor:.24,regen:.4},
+ {name:'晨曦',job:'祝禱祭司',trait:'晨光救贖',traitDesc:'每擊殺 12 隻敵人回復 8% 最大生命',weapon:'聖光祈禱',desc:'每秒恢復生命，聖光彈與治療。',hp:125,speed:84,damage:23,rate:.58,shots:2,pierce:0,mode:'heal',color:'#ffe2bb',crit:.07,armor:.08,regen:2.2},
+ {name:'幽紫',job:'幻影刺客',trait:'影襲處決',traitDesc:'生命低於或等於 40% 的敵人受到傷害 +30%',weapon:'影刃連擊',desc:'迅捷雙刃，高暴擊、近程高速。',hp:98,speed:112,damage:19,rate:.34,shots:2,pierce:1,mode:'dagger',color:'#d9a4ff',crit:.31,armor:0,regen:0}
 ];
 // 關卡：duration 秒數、scale 敵人倍率、pattern 首領彈幕、palette 場地色。
 const stages=[
@@ -124,6 +124,25 @@ const arts=[
  {id:'void',name:'影潮',evo:'冥星漩渦',icon:'◉',color:'#c0a1ff',passive:'破界',desc:'在敵群中聚攏怪物並傷害',evoDesc:'大範圍吸引與虛空傷害',period:3.0},
  {id:'light',name:'晨曦聖印',evo:'天光聖域',icon:'☀',color:'#fff1ae',passive:'星月屏障',desc:'聖光治療自己及傷害近敵',evoDesc:'強化治療與大範圍聖光',period:3.5}
 ];
+// A mid-run choice: safe recovery or optional risk for settlement rewards.
+const contracts=[
+ {id:'watch',name:'守望星契',icon:'♥',desc:'立即回復 25% 最大生命，維持原難度。',bonus:0,spawn:1,hp:1,speed:1},
+ {id:'swarm',name:'百獸星契',icon:'✦',desc:'敵人出現間隔縮短 23%，浪潮增加 3 隻；成功通關星幣 +35%，額外稀有以上裝備。',bonus:.35,spawn:1.3,hp:1,speed:1},
+ {id:'eclipse',name:'蝕月星契',icon:'◈',desc:'所有敵人生命 +25%、移動速度 +12%；成功通關星幣 +55%，額外稀有以上裝備。',bonus:.55,spawn:1,hp:1.25,speed:1.12}
+];
+const activeContract=s=>contracts.find(c=>c.id===s.contract)||contracts[0];
+const masteryGoals=[
+ {id:'awaken',name:'星術覺醒',desc:'進化至少 1 種超武並通關',reward:90,met:s=>s.evolutions>=1},
+ {id:'explore',name:'尋寶達人',desc:'開啟至少 2 個寶箱並通關',reward:90,met:s=>s.chests>=2},
+ {id:'risk',name:'星契征服',desc:'選擇百獸或蝕月星契並通關',reward:140,met:s=>activeContract(s).bonus>0}
+];
+const masteryFor=(p,stage)=>masteryGoals.filter(g=>Array.isArray(p.mastery?.[stage])&&p.mastery[stage].includes(g.id));
+function unlockMastery(p,s){
+ if(s.mode!=='normal'||!s.win)return [];
+ const existing=masteryFor(p,s.stage).map(g=>g.id),earned=masteryGoals.filter(g=>!existing.includes(g.id)&&g.met(s));
+ if(earned.length){p.mastery=p.mastery||{};p.mastery[s.stage]=[...existing,...earned.map(g=>g.id)]}
+ return earned.map(g=>({id:g.id,name:g.name,reward:g.reward+25*s.stage}));
+}
 const talents=[
  {id:'power',name:'破曉星辰',icon:'✦',desc:'每級增加 5% 基礎傷害',max:5},
  {id:'life',name:'月之守護',icon:'♥',desc:'每級增加 8 最大生命',max:5},
@@ -163,7 +182,7 @@ function castArts(s,dt){
 function reaction(s,e,id,d){if(!arts.some(a=>a.id===id))return d;const old=e.element;let extra=0,name='';
  if(old&&old!==id&&e.elementUntil>s.t&&(!e.reactedAt||s.t-e.reactedAt>.6)){
   const pair=[old,id].sort().join('+');if(pair==='fire+frost'){extra=d*.65;name='蒸爆'}else if(pair==='frost+storm'){extra=d*.6;name='霜雷'}else if(pair==='light+void'){extra=d*.8;name='星蝕'}else if(pair==='fire+storm'){extra=d*.45;name='燃雷'}
-  if(extra){e.reactedAt=s.t;s.reactions++;effect(s,e,23,'#fff6bb',.33);floating(s,e,name,'#ffeab0');s.damage['元素共鳴']=(s.damage['元素共鳴']||0)+Math.min(extra,Math.max(0,e.hp-d))}
+  if(extra){if(s.hero===1)extra*=1.30;e.reactedAt=s.t;s.reactions++;effect(s,e,23,'#fff6bb',.33);floating(s,e,name,'#ffeab0');s.damage['元素共鳴']=(s.damage['元素共鳴']||0)+Math.min(extra,Math.max(0,e.hp-d))}
  }
  e.element=id;e.elementUntil=s.t+3.2;return d+extra
 }
@@ -215,14 +234,22 @@ const directions=Array.from({length:17},(_,i)=>i===0?{x:0,y:0}:{x:Math.cos((i-1)
 function dirFor(x,y){if(Math.hypot(x,y)<.1)return 0;return 1+((Math.round(Math.atan2(y,x)*16/TAU)+16)%16)}
 const runLimit=(stage,mode='normal')=>mode==='endless'?ENDLESS_LIMIT:stages[stage].duration+75;
 function newRun(profile,stage,hero,seed,mode='normal'){if(!Number.isInteger(stage)||!stages[stage]||stage>profile.unlocked||!heroes[hero]||!['normal','endless'].includes(mode)||(mode==='endless'&&stage!==5))throw Error('Stage/class unavailable');
- const h=statsFor(profile,hero);return {stage,hero,mode,duration:mode==='endless'?ENDLESS_LIMIT:stages[stage].duration,bosses:0,nextBossAt:65,seed:seed>>>0,r:rng(seed),ticks:0,t:0,phase:'play',win:false,p:{...h,x:0,y:0,hp:h.hp,max:h.hp,lv:1,xp:0,kills:0,nova:0,novaCD:0,upgrades:{},arts:{},shards:0,inv:0,face:1,moving:false},m:[],b:[],xp:[],hazards:[],fx:[],boss:null,bossSpawned:false,bossKilled:false,spawn:0,cd:0,eliteAt:25,nextId:1,choices:[],choiceKind:'level',events:[],zones:[],nextEvent:9,nextZone:14,eventCount:0,waveAt:18,chests:0,shrines:0,evolutions:0,reactions:0,lootQuality:[],damage:{},notice:'',noticeAt:0};}
+ const h=statsFor(profile,hero);return {stage,hero,mode,duration:mode==='endless'?ENDLESS_LIMIT:stages[stage].duration,bosses:0,nextBossAt:65,seed:seed>>>0,r:rng(seed),ticks:0,t:0,phase:'play',win:false,p:{...h,x:0,y:0,hp:h.hp,max:h.hp,lv:1,xp:0,kills:0,nova:0,novaCD:0,upgrades:{},arts:{},shards:0,inv:0,face:1,moving:false,dashCD:0,dashT:0,dashX:1,dashY:0,lastDir:1},m:[],b:[],xp:[],hazards:[],fx:[],boss:null,bossSpawned:false,bossKilled:false,spawn:0,cd:0,eliteAt:25,nextId:1,choices:[],choiceKind:'level',events:[],zones:[],contract:null,dashes:0,openingAt:null,firstArtAt:null,nextEvent:7,nextZone:14,eventCount:0,waveAt:18,chests:0,shrines:0,evolutions:0,reactions:0,lootQuality:[],damage:{},notice:'',noticeAt:0};}
 function notice(s,msg){s.notice=msg;s.noticeAt=s.t+2.1}
 function spawnEnemy(s,kind){let r=s.r, a=r()*TAU,rad=kind==='boss'?127:kind==='elite'?125:112+r()*40,st=stages[s.stage],base=kind==='boss'?385+st.duration*.9:kind==='elite'?96:kind==='wisp'?20:kind==='bat'?19:28;
- let hp=Math.round((base+(kind==='boss'?0:Math.floor(s.t/30)*6))*st.scale*(s.mode==='endless'?1+Math.floor(s.t/60)*.22:1));
- let e={id:s.nextId++,kind,x:s.p.x+Math.cos(a)*rad,y:s.p.y+Math.sin(a)*rad,hp,max:hp,r:kind==='boss'?22:kind==='elite'?10:kind==='bat'?7:8,speed:(kind==='boss'?30:kind==='elite'?25:kind==='bat'?39:kind==='wisp'?27:21)*(1+s.stage*.045),shot:2.3,flash:0};if(kind==='elite'){e.affix=Object.keys(affixInfo)[randInt(r,0,3)];if(e.affix==='fury')e.speed*=1.42;if(e.affix==='ward'){e.hp*=1.45;e.max=e.hp}}s.m.push(e);if(kind==='boss'){s.boss=e;s.bossSpawned=true;notice(s,'警告：'+st.boss+' 降臨！')}return e}
+ const contract=activeContract(s);let hp=Math.round(contract.hp*(base+(kind==='boss'?0:Math.floor(s.t/30)*6))*st.scale*(s.mode==='endless'?1+Math.floor(s.t/60)*.22:1));
+ let e={id:s.nextId++,kind,x:s.p.x+Math.cos(a)*rad,y:s.p.y+Math.sin(a)*rad,hp,max:hp,r:kind==='boss'?22:kind==='elite'?10:kind==='bat'?7:8,speed:(kind==='boss'?30:kind==='elite'?25:kind==='bat'?39:kind==='wisp'?27:21)*(1+s.stage*.045)*contract.speed,shot:2.3,flash:0};if(kind==='elite'){e.affix=Object.keys(affixInfo)[randInt(r,0,3)];if(e.affix==='fury')e.speed*=1.42;if(e.affix==='ward'){e.hp*=1.45;e.max=e.hp}}s.m.push(e);if(kind==='boss'){s.boss=e;s.bossSpawned=true;notice(s,'警告：'+st.boss+' 降臨！')}return e}
 function burst(s,x,y,color,count=4){for(let i=0;i<count&&s.fx.length<190;i++){const a=(i/count)*TAU;s.fx.push({x,y,dx:Math.cos(a)*31,dy:Math.sin(a)*31,life:.3,color})}}
-function hurt(s,v){const p=s.p;if(p.inv>0||p.hp<=0)return;p.hp=Math.max(0,p.hp-v*(1-p.armor));p.inv=.68;burst(s,p.x,p.y,'#ff98ad',8)}
-function hit(s,e,d,source='主武器'){if(e.hp<=0||d<=0)return;if(s.p.curseUntil>s.t)d*=.70;let base=d;if(e.affix==='ward'&&e.hp>e.max*.48)d*=.82;let raw=d;d=reaction(s,e,source,d);const label=arts.some(a=>a.id===source)?artName(s.p,source):source;s.damage[label]=(s.damage[label]||0)+Math.min(e.hp,raw);if(d>=s.p.damage*1.4||e.kind==='boss')floating(s,e,Math.round(d),base>=s.p.damage*1.8?'#ffdb83':'#ffffff');e.hp-=d;e.flash=.09;if(e.hp<=0){s.p.kills++;s.p.shards+=e.kind==='elite'?5:e.kind==='boss'?15:1;s.xp.push({x:e.x,y:e.y,v:e.kind==='boss'?24:e.kind==='elite'?7:1});burst(s,e.x,e.y,e.kind==='boss'?'#ffb6e0':'#c8b0ff',e.kind==='boss'?18:5);
+function hurt(s,v){const p=s.p;if(p.inv>0||p.hp<=0)return;p.hp=Math.max(0,p.hp-v*(1-p.armor));p.inv=s.hero===4?1.05:.68;burst(s,p.x,p.y,'#ff98ad',8)}
+function traitDamage(hero,p,e,source){
+ const distance=dist(p,e);
+ if(hero===0&&arts.some(a=>a.id===source))return 1.15;
+ if(hero===2&&distance<=75)return 1.16;
+ if(hero===3&&distance>=85)return 1.22;
+ if(hero===6&&e.hp<=e.max*.4)return 1.30;
+ return 1;
+}
+function hit(s,e,d,source='主武器'){if(e.hp<=0||d<=0)return;d*=traitDamage(s.hero,s.p,e,source);if(s.p.curseUntil>s.t)d*=.70;let base=d;if(e.affix==='ward'&&e.hp>e.max*.48)d*=.82;let raw=d;d=reaction(s,e,source,d);const label=arts.some(a=>a.id===source)?artName(s.p,source):source;s.damage[label]=(s.damage[label]||0)+Math.min(e.hp,raw);if(d>=s.p.damage*1.4||e.kind==='boss')floating(s,e,Math.round(d),base>=s.p.damage*1.8?'#ffdb83':'#ffffff');e.hp-=d;e.flash=.09;if(e.hp<=0){s.p.kills++;if(s.hero===5&&s.p.kills%12===0){s.p.hp=Math.min(s.p.max,s.p.hp+s.p.max*.08);floating(s,s.p,'晨光 +'+Math.round(s.p.max*.08),'#b0f9d1')}s.p.shards+=e.kind==='elite'?5:e.kind==='boss'?15:1;s.xp.push({x:e.x,y:e.y,v:e.kind==='boss'?24:e.kind==='elite'?7:1});burst(s,e.x,e.y,e.kind==='boss'?'#ffb6e0':'#c8b0ff',e.kind==='boss'?18:5);
  if(e.affix==='volatile'&&s.zones.length<16)s.zones.push({x:e.x,y:e.y,r:29,life:1.55,warn:1.1,type:'blast',color:'#ffd180',hit:false});
  if(e.affix==='split'&&s.m.length<125){for(let j=0;j<2;j++){const a=j*Math.PI;let q=spawnEnemy(s,'slime');q.x=e.x+Math.cos(a)*14;q.y=e.y+Math.sin(a)*14;q.hp=q.max=Math.max(7,e.max*.12)}}
  if(e.kind==='elite'&&s.events.length<4){newEvent(s,'chest',e);s.events.at(-1).quality=2}
@@ -242,21 +269,48 @@ function enemyShot(s,e){if(s.hazards.length>220)return;let aim=Math.atan2(s.p.y-
  if(pat==='chaos')angles=[...Array.from({length:12},(_,i)=>s.t*.62+i*TAU/12),aim-.18,aim,aim+.18];
  for(let i=0;i<angles.length;i++){let speed=(pat==='double'&&i%2===0?49:68)+s.stage*5;s.hazards.push({x:e.x,y:e.y,dx:Math.cos(angles[i])*speed,dy:Math.sin(angles[i])*speed,life:4.1,r:e.kind==='boss'?4:3})}
 }
-function choiceCard(s,id){if(s.choiceKind==='merchant'){const u=merchantCards[id];return {...u,disabled:s.p.shards<u.cost}}if(id<upgrades.length)return upgrades[id];const a=arts[id-upgrades.length],k=s.p.arts[a.id];return {name:a.name+' · '+(k?'升至 '+(k.rank+1)+' 級':'新技能'),desc:a.desc+'｜III 級 + '+a.passive+' → '+a.evo,icon:a.icon}}
+function choiceCard(s,id){if(s.choiceKind==='contract')return contracts[id];if(s.choiceKind==='merchant'){const u=merchantCards[id];return {...u,disabled:s.p.shards<u.cost}}if(id<upgrades.length)return upgrades[id];const a=arts[id-upgrades.length],k=s.p.arts[a.id];return {name:a.name+' · '+(k?'升至 '+(k.rank+1)+' 級':'新技能'),desc:a.desc+'｜III 級 + '+a.passive+' → '+a.evo,icon:a.icon}}
 function checkLevel(s){const p=s.p;if(p.xp<p.lv*3||s.phase!=='play')return;p.xp-=p.lv*3;p.lv++;p.hp=Math.min(p.max,p.hp+10);s.phase='upgrade';s.choiceKind='level';let a=upgrades.map((_,i)=>i).filter(i=>!upgrades[i].ok||upgrades[i].ok(p));const available=arts.map((v,i)=>i+upgrades.length).filter(i=>{let k=p.arts[arts[i-upgrades.length].id];return k?k.rank<3:Object.keys(p.arts).length<3});const shuffle=list=>{for(let i=list.length-1;i>0;i--){let j=randInt(s.r,0,i);[list[i],list[j]]=[list[j],list[i]]}return list};shuffle(a);shuffle(available);
- let picks=available.length?[available[0]]:[];if(p.lv<=3&&available.length>1)picks.push(available[1]);else{const linked=arts.find(v=>p.arts[v.id]?.rank===3&&!p.arts[v.id].evolved&&!p.upgrades[v.passive]);if(linked){const id=upgrades.findIndex(v=>v.name===linked.passive);if(a.includes(id)){picks.push(id);a=a.filter(v=>v!==id)}}}
+ if(p.lv===2){s.openingAt=s.t;s.choices=[...available,...a].slice(0,3);return}
+ const owned=available.filter(id=>p.arts[arts[id-upgrades.length].id]);
+ const picks=[];if(owned.length)picks.push(owned[0]);else if(available.length)picks.push(available[0]);
+ const linked=arts.find(v=>p.arts[v.id]?.rank===3&&!p.arts[v.id].evolved&&!p.upgrades[v.passive]);
+ if(linked){const id=upgrades.findIndex(v=>v.name===linked.passive);if(a.includes(id)){picks.push(id);a=a.filter(v=>v!==id)}}
+ else if(p.lv<=4){const other=available.find(id=>!picks.includes(id));if(other!==undefined)picks.push(other)}
  s.choices=[...picks,...a].slice(0,3)}
+function checkContract(s){
+ if(s.contract===null&&s.t>=25&&s.t<s.duration-10&&s.phase==='play'){s.phase='upgrade';s.choiceKind='contract';s.choices=[0,1,2]}
+}
+function applyContract(s,index){
+ const c=contracts[index];if(!c)return false;s.contract=c.id;
+ if(c.id==='watch')s.p.hp=Math.min(s.p.max,s.p.hp+s.p.max*.25);
+ else if(c.id==='eclipse'){for(const e of s.m){e.max=Math.round(e.max*c.hp);e.hp=Math.min(e.max,e.hp*c.hp);e.speed*=c.speed}}
+ notice(s,'簽訂 '+c.name+'！');effect(s,s.p,95,'#d8b8ff',.9);return true;
+}
+
 function choose(s,index){if(s.phase!=='upgrade'||!Number.isInteger(index)||index<0||index>=s.choices.length)return false;const id=s.choices[index],p=s.p;
- if(s.choiceKind==='merchant'){const u=merchantCards[id];if(!u||p.shards<u.cost)return false;p.shards-=u.cost;if(u.refresh){s.choices=shopOptions(s);return true}u.apply(p);if(u.cost)notice(s,'交易完成：'+u.name)}
+ if(s.choiceKind==='contract'){if(!applyContract(s,id))return false}
+ else if(s.choiceKind==='merchant'){const u=merchantCards[id];if(!u||p.shards<u.cost)return false;p.shards-=u.cost;if(u.refresh){s.choices=shopOptions(s);return true}u.apply(p);if(u.cost)notice(s,'交易完成：'+u.name)}
  else if(id<upgrades.length){let u=upgrades[id];u.apply(p);p.upgrades[u.name]=(p.upgrades[u.name]||0)+1}
- else{const a=arts[id-upgrades.length];let k=p.arts[a.id];if(k)k.rank++;else p.arts[a.id]={rank:1,evolved:false,cd:.1}}
+ else{const a=arts[id-upgrades.length];let k=p.arts[a.id];if(k)k.rank++;else{p.arts[a.id]={rank:1,evolved:false,cd:.1};if(s.firstArtAt===null)s.firstArtAt=s.t}}
  s.phase='play';s.choiceKind='level';s.choices=[];evolve(s);checkLevel(s);return true}
 function finish(s,win){s.phase='end';s.win=win}
-// 每幀固定 1/30 秒，輸入僅允許 17 種方向。伺服器重演同一時序。
-function step(s,dir){if(s.phase!=='play'||!Number.isInteger(dir)||dir<0||dir>16)return false;
- const dt=DT,p=s.p,st=stages[s.stage],v=directions[dir];if(p.hp<=0){finish(s,false);return true}s.t=++s.ticks*dt;const slow=s.zones.some(z=>z.type==='slow'&&z.warn<=0&&dist(z,p)<z.r)?.65:1;p.x+=v.x*p.speed*dt*slow;p.y+=v.y*p.speed*dt*slow;p.moving=dir!==0;if(Math.abs(v.x)>.05)p.face=Math.sign(v.x);p.inv=Math.max(0,p.inv-dt);p.hp=Math.min(p.max,p.hp+p.regen*dt);
- s.spawn-=dt;if(s.t<s.duration&&s.spawn<=0&&s.m.length<135){let k=st.types[randInt(s.r,0,st.types.length-1)];if(k==='elite'&&(s.t<35||s.r()<.68))k='slime';spawnEnemy(s,k);s.spawn=Math.max(.24,st.spawn*.81-s.t*.0026)}
- if(s.t>=s.waveAt&&s.t<s.duration-15){for(let j=0;j<Math.min(6+s.stage,11)&&s.m.length<135;j++)spawnEnemy(s,st.types[j%st.types.length]==='elite'?'slime':st.types[j%st.types.length]);s.waveAt+=23;notice(s,'怪物浪潮來襲！')}
+// 每幀固定 1/30 秒，輸入僅允許 17 種方向及對應星閃旗標（0–33）。伺服器重演同一時序。
+function step(s,dir){if(s.phase!=='play'||!Number.isInteger(dir)||dir<0||dir>MAX_INPUT)return false;
+ const dash=dir>=DASH_FLAG;dir%=DASH_FLAG;const dt=DT,p=s.p,st=stages[s.stage],v=directions[dir];if(p.hp<=0){finish(s,false);return true}s.t=++s.ticks*dt;const slow=s.zones.some(z=>z.type==='slow'&&z.warn<=0&&dist(z,p)<z.r)?.65:1;p.dashCD=Math.max(0,p.dashCD-dt);p.inv=Math.max(0,p.inv-dt);
+ if(dir)p.lastDir=dir;
+ if(dash&&p.dashCD<=.000001){const d=directions[p.lastDir||1];p.dashT=.20;p.dashCD=DASH_COOLDOWN;p.dashX=d.x;p.dashY=d.y;p.inv=Math.max(p.inv,.34);s.dashes++;effect(s,p,24,'#c0efff',.34);notice(s,'星閃！')}
+ const isDash=p.dashT>0;
+ const movement=isDash?{x:p.dashX,y:p.dashY}:v,moveSpeed=isDash?Math.max(240,p.speed*3.4):p.speed*slow;
+ p.x+=movement.x*moveSpeed*dt;p.y+=movement.y*moveSpeed*dt;p.moving=dir!==0||isDash;if(Math.abs(movement.x)>.05)p.face=Math.sign(movement.x);if(isDash)p.dashT=Math.max(0,p.dashT-dt);p.hp=Math.min(p.max,p.hp+p.regen*dt);
+ if(s.ticks===1)for(let j=0;j<4;j++)spawnEnemy(s,j%2?'wisp':'slime');
+ if(s.ticks===75&&p.lv===1)p.xp=Math.max(p.xp,p.lv*3);
+ const contract=activeContract(s);s.spawn-=dt;if(s.t<s.duration&&s.spawn<=0&&s.m.length<135){
+  const batch=1+(s.t>=22&&s.t< s.duration-10?1:0);
+  for(let j=0;j<batch&&s.m.length<135;j++){let k=st.types[randInt(s.r,0,st.types.length-1)];if(k==='elite'&&(s.t<35||s.r()<.68))k='slime';spawnEnemy(s,k)}
+  s.spawn=Math.max(.24,(st.spawn*.76-s.t*.0022)/contract.spawn);
+ }
+ if(s.t>=s.waveAt&&s.t<s.duration-15){for(let j=0;j<Math.min(7+s.stage+(s.contract==='swarm'?3:0),14)&&s.m.length<135;j++)spawnEnemy(s,st.types[j%st.types.length]==='elite'?'slime':st.types[j%st.types.length]);s.waveAt+=23;notice(s,'怪物浪潮來襲！')}
  if(s.t>=s.eliteAt&&s.eliteAt<s.duration-20){spawnEnemy(s,'elite');s.eliteAt+=30}if(s.mode==='endless'){if(s.t>=s.nextBossAt&&(!s.boss||s.boss.hp<=0)){spawnEnemy(s,'boss');s.bossKilled=false;s.nextBossAt=s.t+65;notice(s,'無盡試煉 · 第 '+(s.bosses+1)+' 位首領降臨！')}}else if(s.t>=s.duration-25&&!s.bossSpawned)spawnEnemy(s,'boss');
  s.cd-=dt;if(s.cd<=0)shoot(s);castArts(s,dt);
  for(const e of s.m){if(e.hp<=0)continue;let a=Math.atan2(p.y-e.y,p.x-e.x),d=dist(e,p),speed=(e.speed+Math.min(12,s.t*.065))*((e.frost||0)>0?.58:1)+(e.kind==='boss'&&d>95?Math.min(125,(d-95)*1.1):0);e.frost=Math.max(0,(e.frost||0)-dt);e.x+=Math.cos(a)*speed*dt;e.y+=Math.sin(a)*speed*dt;e.flash=Math.max(0,e.flash-dt);if(d<e.r+7)hurt(s,(e.kind==='boss'?17:e.kind==='elite'?12:7)*(1+s.stage*.12));if(e.kind==='boss'&&e.hp<e.max*.5&&!e.enraged){e.enraged=true;notice(s,'首領進入第二階段！');e.speed*=1.20;effect(s,e,68,'#ff83bc',.9)}
@@ -269,16 +323,17 @@ function step(s,dir){if(s.phase!=='play'||!Number.isInteger(dir)||dir<0||dir>16)
  eventStep(s,dt);
  for(let f of s.fx){f.life-=dt;if(!f.ring&&!f.beam){f.x+=f.dx*dt;f.y+=f.dy*dt}}
  s.m=s.m.filter(e=>e.hp>0&&(e.kind==='boss'||dist(e,p)<410));s.b=s.b.filter(b=>b.life>0).slice(-250);s.hazards=s.hazards.filter(b=>b.life>0);s.xp=s.xp.filter(e=>e.v).slice(-280);s.fx=s.fx.filter(f=>f.life>0);
- if(p.hp<=0){finish(s,false);return true}if(s.mode==='endless'){if(s.t>=s.duration){finish(s,true);return true}}else{if(s.t>=s.duration+75){finish(s,false);return true}if(s.t>=s.duration&&s.bossKilled){finish(s,true);return true}}checkLevel(s);return true
+ if(p.hp<=0){finish(s,false);return true}if(s.mode==='endless'){if(s.t>=s.duration){finish(s,true);return true}}else{if(s.t>=s.duration+75){finish(s,false);return true}if(s.t>=s.duration&&s.bossKilled){finish(s,true);return true}}checkLevel(s);checkContract(s);return true
 }
-function settle(profile,s,r=Math.random){if(s.phase!=='end')throw Error('Run incomplete');const first=s.mode==='normal'&&s.win&&!profile.cleared.includes(s.stage),reward=Math.floor(s.p.kills*.65)+Math.floor(s.t*.24)+(s.win?80+35*s.stage:0)+(first?50:0)+s.chests*9+s.shrines*12+(s.mode==='endless'?s.bosses*38:0),loot=[];profile.gold+=reward;profile.best=Math.max(profile.best,s.p.kills);
+function settle(profile,s,r=Math.random){if(s.phase!=='end')throw Error('Run incomplete');const first=s.mode==='normal'&&s.win&&!profile.cleared.includes(s.stage),baseReward=Math.floor(s.p.kills*.65)+Math.floor(s.t*.24)+(s.win?80+35*s.stage:0)+(first?50:0)+s.chests*9+s.shrines*12+(s.mode==='endless'?s.bosses*38:0),loot=[];const contract=activeContract(s),contractReward=s.win?Math.floor(baseReward*contract.bonus):0,mastery=unlockMastery(profile,s),masteryReward=mastery.reduce((v,g)=>v+g.reward,0),reward=baseReward+contractReward+masteryReward;profile.gold+=reward;profile.best=Math.max(profile.best,s.p.kills);
  if(s.win){if(first){profile.cleared.push(s.stage);profile.unlocked=Math.min(stages.length-1,Math.max(profile.unlocked,s.stage+1))}const n=first?3:2;for(let i=0;i<n;i++)loot.push(makeItem(profile,r,s.stage,i===0?(first?2:1):0))}
  else if(s.p.kills>=15)loot.push(makeItem(profile,r,s.stage,0));
  if(s.mode==='endless'){profile.endlessBest=Math.max(profile.endlessBest||0,Math.floor(s.t));for(let i=0;i<Math.min(s.bosses,6);i++)loot.push(makeItem(profile,r,s.stage,2))}
+ if(s.win&&contract.bonus>0)loot.push(makeItem(profile,r,s.stage,2));
  for(const quality of s.lootQuality.slice(0,8))loot.push(makeItem(profile,r,s.stage,quality));
- let overflow=0;for(const it of loot)if(!addItem(profile,it))overflow+=sellValue(it);return {win:s.win,first,reward,loot,overflow,kills:s.p.kills,seconds:Math.floor(s.t),level:s.p.lv,stage:s.stage,hero:s.hero,mode:s.mode,bosses:s.bosses,chests:s.chests,shrines:s.shrines,evolutions:s.evolutions,reactions:s.reactions,damage:s.damage};
+ let overflow=0;for(const it of loot)if(!addItem(profile,it))overflow+=sellValue(it);return {win:s.win,first,reward,loot,overflow,kills:s.p.kills,seconds:Math.floor(s.t),level:s.p.lv,stage:s.stage,hero:s.hero,mode:s.mode,bosses:s.bosses,chests:s.chests,shrines:s.shrines,evolutions:s.evolutions,reactions:s.reactions,damage:s.damage,contract:s.contract,contractReward,mastery,masteryReward,dashes:s.dashes,firstArtAt:s.firstArtAt};
 }
 // 重演必須逐筆驗證方向、步數與升級選項，拒絕未完成或超額遊戲。
-function replay(profile,stage,hero,seed,log,mode='normal'){if(!Array.isArray(log)||log.length>20000)throw Error('invalid log');let s=newRun(profile,stage,hero,seed,mode),max=Math.ceil((runLimit(stage,mode)+1)*30);for(const entry of log){if(!Array.isArray(entry)||entry.length!==2||!entry.every(Number.isInteger))throw Error('invalid input');let [d,n]=entry;if(n===0){if(!choose(s,d))throw Error('invalid upgrade');continue}if(n<1||n>900||d<0||d>16||s.ticks+n>max)throw Error('invalid input range');for(let i=0;i<n;i++)if(!step(s,d))throw Error('input outside battle')}if(s.phase!=='end')throw Error('run not finished');return s}
-return {VERSION,ENDLESS_LIMIT,runLimit,TAU,DT,BAG_MAX,heroes,stages,slots,rarity,affixes,upgrades,arts,talents,talentCost,mapEvents,affixInfo,eventInfo,artName,choiceCard,clone,rng,newProfile,validProfile,statsFor,itemName,intrinsic,equippedItems,sellValue,bulkSale,REFINE_RATES,REFINE_MAX,forgeCost,forgeChance,rerollCost,command,newRun,step,choose,settle,replay,dirFor,makeItem,developerCommand};
+function replay(profile,stage,hero,seed,log,mode='normal'){if(!Array.isArray(log)||log.length>20000)throw Error('invalid log');let s=newRun(profile,stage,hero,seed,mode),max=Math.ceil((runLimit(stage,mode)+1)*30);for(const entry of log){if(!Array.isArray(entry)||entry.length!==2||!entry.every(Number.isInteger))throw Error('invalid input');let [d,n]=entry;if(n===0){if(!choose(s,d))throw Error('invalid upgrade');continue}if(n<1||n>900||d<0||d>MAX_INPUT||s.ticks+n>max)throw Error('invalid input range');for(let i=0;i<n;i++)if(!step(s,d))throw Error('input outside battle')}if(s.phase!=='end')throw Error('run not finished');return s}
+return {VERSION,ENDLESS_LIMIT,DASH_FLAG,MAX_INPUT,DASH_COOLDOWN,contracts,masteryGoals,masteryFor,traitDamage,runLimit,TAU,DT,BAG_MAX,heroes,stages,slots,rarity,affixes,upgrades,arts,talents,talentCost,mapEvents,affixInfo,eventInfo,artName,choiceCard,clone,rng,newProfile,validProfile,statsFor,itemName,intrinsic,equippedItems,sellValue,bulkSale,REFINE_RATES,REFINE_MAX,forgeCost,forgeChance,rerollCost,command,newRun,step,choose,settle,replay,dirFor,makeItem,developerCommand};
 });
