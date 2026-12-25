@@ -1,4 +1,4 @@
-/* V0.7.1: exact boundary odds, atomic bulk selling, safe equipment preservation. */
+/* V0.7.2: exact boundary odds, atomic bulk selling, safe equipment preservation. */
 const assert=require('node:assert/strict'),E=require('../shared/engine');
 assert.deepEqual([...E.REFINE_RATES],[100,100,100,100,100,80,60,40,30,20,10,5,3]);
 assert.equal(E.REFINE_MAX,12);
@@ -9,9 +9,11 @@ for(let target=1;target<=12;target++){
  assert.equal(E.forgeChance(it),chance);
  if(chance<100){
   const result=refine(()=>chance/100,{success:true,target:12,cost:0,chance:100,gold:99999999});
-  assert(result.ok);assert.equal(result.refine.success,false);assert.equal(it.enhance,from);
-  assert.equal(p.gold,before-cost);assert.equal(result.refine.level,from);
-  assert.equal(p.bag[0].id,id);assert(result.message.includes('精煉失敗'));
+  assert(result.ok);assert.equal(result.refine.success,false);assert.equal(it.enhance,from-1);
+  assert.equal(p.gold,before-cost);assert.equal(result.refine.level,from-1);
+  assert.equal(p.bag[0].id,id);assert(result.message.includes('精煉失敗'));assert(result.message.includes('降一級'));
+  // Rebuild the lost level; now test the original target's exact success threshold.
+  const recovery=refine(()=>0);assert(recovery.refine.success);assert.equal(it.enhance,from);
  }
  const balance=p.gold,result=refine(()=>chance===100?.999999999:chance/100-0.000000001);
  assert(result.ok);assert.equal(result.refine.success,true);assert.equal(it.enhance,target);
@@ -20,7 +22,7 @@ for(let target=1;target<=12;target++){
 }
 let before=E.clone(p);assert(!refine(()=>0).ok);assert.deepEqual(p,before);assert.equal(E.forgeChance(it),0);assert(E.itemName(it).endsWith('+12'));assert(E.intrinsic(it).value>E.intrinsic({...it,enhance:5}).value);
 const old=E.newProfile();old.bag[0].enhance=5;old.gold=0;assert(E.validProfile(old));before=E.clone(old);assert(!E.command(old,{type:'forge',id:old.bag[0].id},()=>0).ok);assert.deepEqual(old,before);
-console.log('PASS +1～+12 全成功率邊界、失敗扣款不降級、不破壞、滿級/不足金額不扣款、舊裝備');
+console.log('PASS +1～+12 全成功率邊界、失敗扣款降一級、不破壞、滿級/不足金額不扣款、舊裝備');
 p=E.newProfile();p.gold=1000;
 const make=(rarity,enhance=0)=>{const it=E.makeItem(p,E.rng(p.nextId),0,rarity,2);it.rarity=rarity;it.enhance=enhance;p.bag.push(it);return it};
 const n=make(0),u=make(1),r=make(2),l=make(3),protectedItem=make(0,1);

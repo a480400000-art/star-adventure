@@ -3,7 +3,7 @@
  * 伺服器用相同種子與輸入紀錄重演，禁止信任玩家上傳的傷害、金幣、掉落與通關數值。 */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.StarEngine=api})(typeof globalThis!=='undefined'?globalThis:this,function(){
 'use strict';
-const VERSION='0.7.1', ENDLESS_LIMIT=600, TAU=Math.PI*2, DT=1/30, BAG_MAX=72;
+const VERSION='0.7.2', ENDLESS_LIMIT=600, TAU=Math.PI*2, DT=1/30, BAG_MAX=72;
 const heroes=[
  {name:'星璃',job:'星光法師',weapon:'追蹤星彈',desc:'追蹤星光魔彈，穩定遠距攻擊。',hp:110,speed:83,damage:23,rate:.52,shots:1,pierce:0,mode:'homing',color:'#9ce6e2',crit:.08,armor:0,regen:0},
  {name:'夜汐',job:'月輪魔女',weapon:'月輪散射',desc:'三重月輪，適合清理群怪。',hp:92,speed:94,damage:15,rate:.63,shots:3,pierce:0,mode:'fan',color:'#c5a9ff',crit:.07,armor:0,regen:0},
@@ -86,9 +86,9 @@ function command(p,cmd,r=Math.random){
   if(!Number.isInteger(it.enhance)||it.enhance<0||it.enhance>=REFINE_MAX)return fail('裝備已達精煉上限');
   const cost=forgeCost(it),from=it.enhance,target=from+1,chance=forgeChance(it);
   if(p.gold<cost)return fail('星幣不足');
-  const success=chance===100||r()<chance/100;p.gold-=cost;if(success)it.enhance=target;
-  // A failed roll still changes the balance and must be persisted by both clients and server.
-  return {ok:true,refine:{success,from,target,level:it.enhance,chance,cost},message:success?'精煉成功：'+itemName(it)+'（消耗 '+cost+' 星幣）':'精煉失敗：維持 +'+from+'（消耗 '+cost+' 星幣）'};
+  const success=chance===100||r()<chance/100;p.gold-=cost;it.enhance=success?target:Math.max(0,from-1);
+  // A failed roll deducts currency and one refine level; persist both changes.
+  return {ok:true,refine:{success,from,target,level:it.enhance,chance,cost},message:success?'精煉成功：'+itemName(it)+'（消耗 '+cost+' 星幣）':'精煉失敗：+'+from+' → +'+it.enhance+'（降一級，消耗 '+cost+' 星幣）'};
  }
  case 'reroll':if(!it)return fail('找不到裝備');if(p.gold<rerollCost(it))return fail('星幣不足');p.gold-=rerollCost(it);{const a=Object.keys(affixes),list=[];for(let j=0;j<rarity[it.rarity].n;j++){let k=a.splice(randInt(r,0,a.length-1),1)[0],s=affixes[k];list.push({key:k,value:Math.round(randInt(r,s.min,s.max)*rarity[it.rarity].m*(1+(it.level-1)*.13))})}it.affixes=list}return {ok:true,message:'詞條重鑄完成'};
  case 'talent':{const t=talents.find(t=>t.id===cmd.id);if(!t)return fail('未知天賦');p.talents=p.talents||{};const lv=p.talents[t.id]||0,cost=talentCost(p,t.id);if(lv>=t.max)return fail('天賦已滿級');if(p.gold<cost)return fail('星幣不足');p.gold-=cost;p.talents[t.id]=lv+1;return {ok:true,message:t.name+' 升至 '+(lv+1)+' 級'}}

@@ -1,4 +1,4 @@
-/* 星野冒險 V0.7.1｜© 2026 風風，保留所有權利。
+/* 星野冒險 V0.7.2｜© 2026 風風，保留所有權利。
  * 客戶端只負責介面、輸入與畫面；線上模式的金幣、裝備及通關由伺服器重演結算。
  * GitHub Pages 沒有 Node.js 後端，因此預設為本機單人版；不能拿本機存檔參加伺服器驗證。 */
 'use strict';
@@ -33,7 +33,7 @@ function itemCard(it,mode='bag'){let r=E.rarity[it.rarity],equipped=profile.equi
  if(mode==='forge'){
   const max=it.enhance>=E.REFINE_MAX,chance=E.forgeChance(it),cost=E.forgeCost(it);
   buttons=action('forge',it.id,max?'已達 +'+E.REFINE_MAX:'精煉 +'+(it.enhance+1)+' · ◆ '+cost,max||profile.gold<cost,true)+action('reroll',it.id,'重鑄 '+E.rerollCost(it),profile.gold<E.rerollCost(it));
-  refineInfo='<div class="refine-status '+(max?'safe':chance===100?'safe':'risk')+'">'+(max?'★ 精煉已滿級 +'+E.REFINE_MAX:'<span>下一級 +'+(it.enhance+1)+'</span><strong>'+chance+'% 成功率</strong>'+(chance===100?'<small>安全精煉</small>':''))+'</div>';
+  refineInfo='<div class="refine-status '+(max?'safe':chance===100?'safe':'risk')+'">'+(max?'★ 精煉已滿級 +'+E.REFINE_MAX:'<span>下一級 +'+(it.enhance+1)+'</span><strong>'+chance+'% 成功率</strong>'+(chance===100?'<small>安全精煉</small>':'<small>失敗 → +'+Math.max(0,it.enhance-1)+'</small>'))+'</div>';
   if(forgeFeedback?.id===it.id)refineInfo+='<p class="refine-feedback '+(forgeFeedback.success?'safe':'risk')+'" role="status">'+escapeHTML(forgeFeedback.message)+'</p>';
  }
  return '<article class="item" style="--rarity:'+r.color+'"><div class="item-head"><div><strong>'+E.itemName(it)+'</strong><small>'+E.slots[it.slot]+' · 等級 '+it.level+(equipped?' · 已裝備':'')+'</small></div><span class="rarity">'+r.name+'</span></div><ul><li>'+fmtAff(E.intrinsic(it))+'（基礎）</li>'+it.affixes.map(a=>'<li>✦ '+fmtAff(a)+'</li>').join('')+'</ul>'+refineInfo+(buttons?'<div class="actions">'+buttons+'</div>':'')+'</article>'
@@ -44,7 +44,7 @@ function saleToolbar(message){
  return '<section class="sale-panel"><div class="sale-top"><div><h3>一鍵出售</h3><p>僅出售未裝備、未精煉的裝備。</p></div><small>已精煉與穿戴中自動保護</small></div><div class="sale-filters" aria-label="出售品質上限">'+choices+'</div><div class="sale-bottom"><div class="sale-preview"><strong>'+sale.count+' 件</strong><span>預計獲得 ◆ '+sale.value.toLocaleString()+' 星幣</span></div>'+action('sellBulk',saleMax,'一鍵出售 '+sale.count+' 件',!sale.count,true)+'</div>'+(saleMax>=2?'<p class="sale-warning">包含'+E.rarity[saleMax].name+'裝備，出售前需要確認。</p>':'')+(message?'<p class="sale-message" role="status">'+escapeHTML(message)+'</p>':'')+'</section>';
 }
 function refineGuide(){
- return '<section class="refine-guide"><div class="refine-guide-head"><div><h3>精煉成功率</h3><p>+1～+4 安全精煉；+5 起失敗僅消耗星幣，裝備不破壞、不降級。</p></div><span class="safe-label">上限 +'+E.REFINE_MAX+'</span></div><div class="rate-grid">'+E.REFINE_RATES.slice(1).map((rate,i)=>'<div class="'+(rate===100?'rate-safe':'rate-risk')+'"><small>+'+(i+1)+'</small><strong>'+rate+'%</strong></div>').join('')+'</div></section>';
+ return '<section class="refine-guide"><div class="refine-guide-head"><div><h3>精煉成功率</h3><p>+1～+4 安全精煉；+5 起失敗扣除星幣，裝備降一級、不破壞（+4 衝 +5 失敗降至 +3）。</p></div><span class="safe-label">上限 +'+E.REFINE_MAX+'</span></div><div class="rate-grid">'+E.REFINE_RATES.slice(1).map((rate,i)=>'<div class="'+(rate===100?'rate-safe':'rate-risk')+'"><small>+'+(i+1)+'</small><strong>'+rate+'%</strong></div>').join('')+'</div></section>';
 }
 function renderTown(message=''){if(!loggedIn)return;townMessage=message;$('devNav').hidden=role!=='developer';$('accountIdentity').textContent=(role==='developer'?'開發者':'一般玩家')+' · '+username;$('accountIdentity').classList.toggle('developer-role',role==='developer');$('gold').textContent=profile.gold.toLocaleString();$('chapterCount').textContent='關卡 '+profile.cleared.length+'/'+E.stages.length;$('best').textContent='最佳擊殺 '+profile.best;$('saveMode').textContent=online?'伺服器驗證模式 · 自動存檔':saveOK?'單人測試版 · 本機自動存檔':'本機儲存失敗，重新整理可能遺失進度';const h=E.heroes[profile.selected],s=E.statsFor(profile);$('activeHero').innerHTML=sprite(profile.selected)+'<div><strong>'+h.name+' · '+h.job+'</strong><small>生命 '+s.hp+' · 傷害 '+Math.round(s.damage)+'</small></div>';
  if(tab==='developer'&&role!=='developer')tab='guild';
