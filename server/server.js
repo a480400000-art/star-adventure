@@ -69,7 +69,7 @@ const server=http.createServer(async(req,res)=>{
    console.info(JSON.stringify({time:new Date().toISOString(),event:'developer-test',account:s.id,op:data.op}));persist();return respond(res,200,{profile:s.profile,message:r.message});
   }
   if(p==='/api/command'){
-   if(s.active)return error(res,409,'冒險進行中，不能修改裝備');const r=E.command(s.profile,data,random);if(!r.ok)return error(res,400,r.message);persist();return respond(res,200,{profile:s.profile,message:r.message});
+   if(s.active)return error(res,409,'冒險進行中，不能修改裝備');const r=E.command(s.profile,data,random);if(!r.ok)return error(res,400,r.message);persist();return respond(res,200,{profile:s.profile,message:r.message,...(r.refine?{refine:r.refine}:{}),...(r.sale?{sale:r.sale}:{})});
   }
   if(p==='/api/start'){
    const stage=data.stage,hero=data.hero,mode=data.mode===undefined?'normal':data.mode;

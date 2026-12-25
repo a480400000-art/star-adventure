@@ -3,7 +3,7 @@
  * 伺服器用相同種子與輸入紀錄重演，禁止信任玩家上傳的傷害、金幣、掉落與通關數值。 */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.StarEngine=api})(typeof globalThis!=='undefined'?globalThis:this,function(){
 'use strict';
-const VERSION='0.7.0', ENDLESS_LIMIT=600, TAU=Math.PI*2, DT=1/30, BAG_MAX=72;
+const VERSION='0.7.1', ENDLESS_LIMIT=600, TAU=Math.PI*2, DT=1/30, BAG_MAX=72;
 const heroes=[
  {name:'星璃',job:'星光法師',weapon:'追蹤星彈',desc:'追蹤星光魔彈，穩定遠距攻擊。',hp:110,speed:83,damage:23,rate:.52,shots:1,pierce:0,mode:'homing',color:'#9ce6e2',crit:.08,armor:0,regen:0},
  {name:'夜汐',job:'月輪魔女',weapon:'月輪散射',desc:'三重月輪，適合清理群怪。',hp:92,speed:94,damage:15,rate:.63,shots:3,pierce:0,mode:'fan',color:'#c5a9ff',crit:.07,armor:0,regen:0},
@@ -50,7 +50,17 @@ function statsFor(p,i=p.selected){const h=heroes[i], sums={attack:0,health:0,has
  return {...h,hp:Math.round(h.hp+sums.health+8*(p.talents?.life||0)),damage:h.damage*(1+sums.attack/100)*(1+.05*(p.talents?.power||0)),rate:Math.max(.16,h.rate/(1+sums.haste/100)),speed:h.speed*(1+sums.speed/100),crit:Math.min(.75,h.crit+sums.crit/100),armor:Math.min(.60,h.armor+sums.armor/100),regen:h.regen+sums.regen,magnet:55+sums.magnet+6*(p.talents?.fortune||0)};
 }
 function sellValue(it){return 15+it.level*6+it.rarity*20+it.enhance*10}
+// Index is the target level; +1 to +4 are guaranteed.
+const REFINE_RATES=Object.freeze([100,100,100,100,100,80,60,40,30,20,10,5,3]);
+const REFINE_MAX=REFINE_RATES.length-1;
 function forgeCost(it){return 45+it.enhance*35+it.rarity*12}
+function forgeChance(it){return REFINE_RATES[it.enhance+1]??0}
+// Bulk sale always protects equipped and already-refined items, regardless of quality.
+function bulkSale(p,maxRarity){
+ if(!Number.isInteger(maxRarity)||maxRarity<0||maxRarity>=rarity.length)return {ids:[],count:0,value:0};
+ const items=p.bag.filter(it=>it.enhance===0&&!p.equipped.includes(it.id)&&it.rarity<=maxRarity);
+ return {ids:items.map(it=>it.id),count:items.length,value:items.reduce((n,it)=>n+sellValue(it),0)};
+}
 function rerollCost(it){return 65+it.rarity*18}
 function addItem(p,it){if(p.bag.length<BAG_MAX){p.bag.push(it);return true}p.gold+=sellValue(it);return false}
 function command(p,cmd,r=Math.random){
@@ -61,7 +71,25 @@ function command(p,cmd,r=Math.random){
  case 'equip':if(!it)return fail('找不到裝備');p.equipped[it.slot]=it.id;return {ok:true,message:'已裝備 '+itemName(it)};
  case 'unequip':if(!it||p.equipped[it.slot]!==it.id)return fail('未裝備');p.equipped[it.slot]=null;return {ok:true,message:'已卸下'};
  case 'sell':if(!it||p.equipped.includes(it.id))return fail('先卸下裝備才能出售');p.bag=p.bag.filter(x=>x.id!==it.id);p.gold+=sellValue(it);return {ok:true,message:'出售成功，獲得 '+sellValue(it)+' 星幣'};
- case 'forge':if(!it||it.enhance>=5)return fail('裝備已達強化上限');if(p.gold<forgeCost(it))return fail('星幣不足');p.gold-=forgeCost(it);it.enhance++;return {ok:true,message:'強化成功：'+itemName(it)};
+ case 'sellBulk':{
+  if(!Number.isInteger(cmd.maxRarity)||cmd.maxRarity<0||cmd.maxRarity>=rarity.length)return fail('無效的出售品質');
+  const sale=bulkSale(p,cmd.maxRarity);
+  if(!sale.count)return fail('沒有可批次出售的裝備');
+  // Require the exact previewed set; reject stale views and forged/duplicate IDs atomically.
+  if(!Array.isArray(cmd.ids)||cmd.ids.length!==sale.count||new Set(cmd.ids).size!==sale.count||sale.ids.some(id=>!cmd.ids.includes(id)))return fail('背包已變更，請重新確認出售清單');
+  if(!Number.isSafeInteger(p.gold+sale.value))return fail('星幣已達上限');
+  const ids=new Set(sale.ids);p.bag=p.bag.filter(x=>!ids.has(x.id));p.gold+=sale.value;
+  return {ok:true,message:'一鍵出售 '+sale.count+' 件，獲得 '+sale.value+' 星幣',sale:{count:sale.count,value:sale.value}};
+ }
+ case 'forge':{
+  if(!it)return fail('找不到裝備');
+  if(!Number.isInteger(it.enhance)||it.enhance<0||it.enhance>=REFINE_MAX)return fail('裝備已達精煉上限');
+  const cost=forgeCost(it),from=it.enhance,target=from+1,chance=forgeChance(it);
+  if(p.gold<cost)return fail('星幣不足');
+  const success=chance===100||r()<chance/100;p.gold-=cost;if(success)it.enhance=target;
+  // A failed roll still changes the balance and must be persisted by both clients and server.
+  return {ok:true,refine:{success,from,target,level:it.enhance,chance,cost},message:success?'精煉成功：'+itemName(it)+'（消耗 '+cost+' 星幣）':'精煉失敗：維持 +'+from+'（消耗 '+cost+' 星幣）'};
+ }
  case 'reroll':if(!it)return fail('找不到裝備');if(p.gold<rerollCost(it))return fail('星幣不足');p.gold-=rerollCost(it);{const a=Object.keys(affixes),list=[];for(let j=0;j<rarity[it.rarity].n;j++){let k=a.splice(randInt(r,0,a.length-1),1)[0],s=affixes[k];list.push({key:k,value:Math.round(randInt(r,s.min,s.max)*rarity[it.rarity].m*(1+(it.level-1)*.13))})}it.affixes=list}return {ok:true,message:'詞條重鑄完成'};
  case 'talent':{const t=talents.find(t=>t.id===cmd.id);if(!t)return fail('未知天賦');p.talents=p.talents||{};const lv=p.talents[t.id]||0,cost=talentCost(p,t.id);if(lv>=t.max)return fail('天賦已滿級');if(p.gold<cost)return fail('星幣不足');p.gold-=cost;p.talents[t.id]=lv+1;return {ok:true,message:t.name+' 升至 '+(lv+1)+' 級'}}
  case 'buy':{const cost=cmd.quality===1?180:70;if(p.gold<cost)return fail('星幣不足');if(p.bag.length>=BAG_MAX)return fail('背包已滿');p.gold-=cost;let x=makeItem(p,r,p.unlocked,cmd.quality===1?1:0);p.bag.push(x);return {ok:true,message:'購買成功：'+itemName(x)}}
@@ -252,5 +280,5 @@ function settle(profile,s,r=Math.random){if(s.phase!=='end')throw Error('Run inc
 }
 // 重演必須逐筆驗證方向、步數與升級選項，拒絕未完成或超額遊戲。
 function replay(profile,stage,hero,seed,log,mode='normal'){if(!Array.isArray(log)||log.length>20000)throw Error('invalid log');let s=newRun(profile,stage,hero,seed,mode),max=Math.ceil((runLimit(stage,mode)+1)*30);for(const entry of log){if(!Array.isArray(entry)||entry.length!==2||!entry.every(Number.isInteger))throw Error('invalid input');let [d,n]=entry;if(n===0){if(!choose(s,d))throw Error('invalid upgrade');continue}if(n<1||n>900||d<0||d>16||s.ticks+n>max)throw Error('invalid input range');for(let i=0;i<n;i++)if(!step(s,d))throw Error('input outside battle')}if(s.phase!=='end')throw Error('run not finished');return s}
-return {VERSION,ENDLESS_LIMIT,runLimit,TAU,DT,BAG_MAX,heroes,stages,slots,rarity,affixes,upgrades,arts,talents,talentCost,mapEvents,affixInfo,eventInfo,artName,choiceCard,clone,rng,newProfile,validProfile,statsFor,itemName,intrinsic,equippedItems,sellValue,forgeCost,rerollCost,command,newRun,step,choose,settle,replay,dirFor,makeItem,developerCommand};
+return {VERSION,ENDLESS_LIMIT,runLimit,TAU,DT,BAG_MAX,heroes,stages,slots,rarity,affixes,upgrades,arts,talents,talentCost,mapEvents,affixInfo,eventInfo,artName,choiceCard,clone,rng,newProfile,validProfile,statsFor,itemName,intrinsic,equippedItems,sellValue,bulkSale,REFINE_RATES,REFINE_MAX,forgeCost,forgeChance,rerollCost,command,newRun,step,choose,settle,replay,dirFor,makeItem,developerCommand};
 });
