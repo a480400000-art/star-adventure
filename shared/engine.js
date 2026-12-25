@@ -1,9 +1,9 @@
-/* 星野冒險 V0.6｜© 2026 風風，保留所有權利。
+/* 星野冒險 V0.7｜© 2026 風風，保留所有權利。
  * 客戶端與伺服器共用的確定性戰鬥規則；不依賴 DOM、系統時間或網路。
  * 伺服器用相同種子與輸入紀錄重演，禁止信任玩家上傳的傷害、金幣、掉落與通關數值。 */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.StarEngine=api})(typeof globalThis!=='undefined'?globalThis:this,function(){
 'use strict';
-const TAU=Math.PI*2, DT=1/30, BAG_MAX=72;
+const VERSION='0.7.0', ENDLESS_LIMIT=600, TAU=Math.PI*2, DT=1/30, BAG_MAX=72;
 const heroes=[
  {name:'星璃',job:'星光法師',weapon:'追蹤星彈',desc:'追蹤星光魔彈，穩定遠距攻擊。',hp:110,speed:83,damage:23,rate:.52,shots:1,pierce:0,mode:'homing',color:'#9ce6e2',crit:.08,armor:0,regen:0},
  {name:'夜汐',job:'月輪魔女',weapon:'月輪散射',desc:'三重月輪，適合清理群怪。',hp:92,speed:94,damage:15,rate:.63,shots:3,pierce:0,mode:'fan',color:'#c5a9ff',crit:.07,armor:0,regen:0},
@@ -41,13 +41,13 @@ function makeItem(profile,r,stage=0,minR=0,fixedSlot=null){
  const factors=rarity[quality];for(let i=0;i<factors.n;i++){const k=stats.splice(randInt(r,0,stats.length-1),1)[0],s=affixes[k];selected.push({key:k,value:Math.max(1,Math.round(randInt(r,s.min,s.max)*factors.m*(1+stage*.13)))})}
  return {id:'g'+profile.nextId++,slot,rarity:quality,level,enhance:0,affixes:selected};
 }
-function newProfile(){let p={version:1,gold:150,unlocked:0,cleared:[],selected:0,stage:0,best:0,bag:[],equipped:[null,null,null,null,null],nextId:1};let r=rng(1265);for(let i=0;i<2;i++){const it=makeItem(p,r,0,0,i);it.rarity=0;it.affixes=it.affixes.slice(0,1);p.bag.push(it);p.equipped[i]=it.id}return p}
+function newProfile(){let p={version:1,gold:150,unlocked:0,cleared:[],selected:0,stage:0,best:0,bag:[],equipped:[null,null,null,null,null],nextId:1,talents:{}};let r=rng(1265);for(let i=0;i<2;i++){const it=makeItem(p,r,0,0,i);it.rarity=0;it.affixes=it.affixes.slice(0,1);p.bag.push(it);p.equipped[i]=it.id}return p}
 function validProfile(p){return p&&p.version===1&&Number.isSafeInteger(p.gold)&&p.gold>=0&&Number.isInteger(p.unlocked)&&p.unlocked>=0&&p.unlocked<stages.length&&Array.isArray(p.bag)&&Array.isArray(p.equipped)&&p.equipped.length===5&&Array.isArray(p.cleared)&&Number.isInteger(p.selected)&&p.selected>=0&&p.selected<heroes.length&&Number.isInteger(p.nextId)}
 const itemName=it=>['','精製・','星輝・','月神・'][it.rarity]+bases[it.slot]+(it.enhance?' +'+it.enhance:'');
 const intrinsic=it=>{const k=slotStats[it.slot],v=Math.round((k==='health'?14:5)*(1+(it.level-1)*.23)*(1+it.rarity*.35)*(1+it.enhance*.2));return {key:k,value:v}};
 const equippedItems=p=>p.equipped.map((id,i)=>p.bag.find(x=>x.id===id&&x.slot===i)||null);
 function statsFor(p,i=p.selected){const h=heroes[i], sums={attack:0,health:0,haste:0,speed:0,crit:0,armor:0,magnet:0,regen:0};for(const it of equippedItems(p)){if(!it)continue;for(const a of [intrinsic(it),...it.affixes])sums[a.key]+=a.value}
- return {...h,hp:Math.round(h.hp+sums.health),damage:h.damage*(1+sums.attack/100),rate:Math.max(.16,h.rate/(1+sums.haste/100)),speed:h.speed*(1+sums.speed/100),crit:Math.min(.75,h.crit+sums.crit/100),armor:Math.min(.60,h.armor+sums.armor/100),regen:h.regen+sums.regen,magnet:55+sums.magnet};
+ return {...h,hp:Math.round(h.hp+sums.health+8*(p.talents?.life||0)),damage:h.damage*(1+sums.attack/100)*(1+.05*(p.talents?.power||0)),rate:Math.max(.16,h.rate/(1+sums.haste/100)),speed:h.speed*(1+sums.speed/100),crit:Math.min(.75,h.crit+sums.crit/100),armor:Math.min(.60,h.armor+sums.armor/100),regen:h.regen+sums.regen,magnet:55+sums.magnet+6*(p.talents?.fortune||0)};
 }
 function sellValue(it){return 15+it.level*6+it.rarity*20+it.enhance*10}
 function forgeCost(it){return 45+it.enhance*35+it.rarity*12}
@@ -63,6 +63,7 @@ function command(p,cmd,r=Math.random){
  case 'sell':if(!it||p.equipped.includes(it.id))return fail('先卸下裝備才能出售');p.bag=p.bag.filter(x=>x.id!==it.id);p.gold+=sellValue(it);return {ok:true,message:'出售成功，獲得 '+sellValue(it)+' 星幣'};
  case 'forge':if(!it||it.enhance>=5)return fail('裝備已達強化上限');if(p.gold<forgeCost(it))return fail('星幣不足');p.gold-=forgeCost(it);it.enhance++;return {ok:true,message:'強化成功：'+itemName(it)};
  case 'reroll':if(!it)return fail('找不到裝備');if(p.gold<rerollCost(it))return fail('星幣不足');p.gold-=rerollCost(it);{const a=Object.keys(affixes),list=[];for(let j=0;j<rarity[it.rarity].n;j++){let k=a.splice(randInt(r,0,a.length-1),1)[0],s=affixes[k];list.push({key:k,value:Math.round(randInt(r,s.min,s.max)*rarity[it.rarity].m*(1+(it.level-1)*.13))})}it.affixes=list}return {ok:true,message:'詞條重鑄完成'};
+ case 'talent':{const t=talents.find(t=>t.id===cmd.id);if(!t)return fail('未知天賦');p.talents=p.talents||{};const lv=p.talents[t.id]||0,cost=talentCost(p,t.id);if(lv>=t.max)return fail('天賦已滿級');if(p.gold<cost)return fail('星幣不足');p.gold-=cost;p.talents[t.id]=lv+1;return {ok:true,message:t.name+' 升至 '+(lv+1)+' 級'}}
  case 'buy':{const cost=cmd.quality===1?180:70;if(p.gold<cost)return fail('星幣不足');if(p.bag.length>=BAG_MAX)return fail('背包已滿');p.gold-=cost;let x=makeItem(p,r,p.unlocked,cmd.quality===1?1:0);p.bag.push(x);return {ok:true,message:'購買成功：'+itemName(x)}}
  default:return fail('未知操作');
  }
@@ -86,25 +87,125 @@ const upgrades=[
  {name:'星瞳',desc:'暴擊率 +12%',icon:'✷',ok:p=>p.crit<.75,apply:p=>p.crit=Math.min(.85,p.crit+.12)},
  {name:'星月屏障',desc:'傷害減免 +10%',icon:'◈',ok:p=>p.armor<.65,apply:p=>p.armor=Math.min(.72,p.armor+.1)}
 ];
+// Star Awakening: six original active arts, each evolves at rank III with its linked passive.
+const arts=[
+ {id:'fire',name:'焰星墜',evo:'赤曜天墜',icon:'🔥',color:'#ff9866',passive:'星力增幅',desc:'鎖定敵群，火焰爆炸',evoDesc:'三重爆破與更大範圍',period:2.8},
+ {id:'frost',name:'霜花陣',evo:'蒼雪永界',icon:'❄',color:'#99e8ff',passive:'月下祝福',desc:'近身冰霜範圍傷害，敵人減速',evoDesc:'冰晶領域，強力減速',period:3.2},
+ {id:'storm',name:'雷羽連鎖',evo:'千穹雷網',icon:'⚡',color:'#ffe38d',passive:'流光',desc:'雷光跳轉多個敵人',evoDesc:'更多跳轉與閃電傷害',period:2.2},
+ {id:'blade',name:'巡月飛刃',evo:'月輪千斬',icon:'✦',color:'#ffd0f1',passive:'星雨',desc:'旋行月刃，斬擊周圍敵人',evoDesc:'擴大旋斬並提高攻速',period:2.4},
+ {id:'void',name:'影潮',evo:'冥星漩渦',icon:'◉',color:'#c0a1ff',passive:'破界',desc:'在敵群中聚攏怪物並傷害',evoDesc:'大範圍吸引與虛空傷害',period:3.0},
+ {id:'light',name:'晨曦聖印',evo:'天光聖域',icon:'☀',color:'#fff1ae',passive:'星月屏障',desc:'聖光治療自己及傷害近敵',evoDesc:'強化治療與大範圍聖光',period:3.5}
+];
+const talents=[
+ {id:'power',name:'破曉星辰',icon:'✦',desc:'每級增加 5% 基礎傷害',max:5},
+ {id:'life',name:'月之守護',icon:'♥',desc:'每級增加 8 最大生命',max:5},
+ {id:'fortune',name:'尋星之眼',icon:'◇',desc:'每級增加 6 拾取範圍',max:5}
+];
+const talentCost=(p,id)=>120+100*(p.talents?.[id]||0);
+const mapEvents=[
+ {name:'花雨祝福',type:'bless',color:'#ffafd9',desc:'站入櫻花光圈恢復生命'},
+ {name:'星霧水域',type:'slow',color:'#69ddeb',desc:'水域使移動減速，繞開或穿越'},
+ {name:'風暴漩渦',type:'gust',color:'#bde887',desc:'風暴預警後將角色擊退'},
+ {name:'晶石爆裂',type:'blast',color:'#79bcff',desc:'發亮的晶石即將爆裂'},
+ {name:'霜寒領域',type:'slow',color:'#d2efff',desc:'冰霜危險區減速並造成傷害'},
+ {name:'月蝕詛咒',type:'curse',color:'#ddabff',desc:'紫色法陣會暫時降低傷害'}
+];
+const affixInfo={fury:{name:'狂暴',color:'#ff9f77'},ward:{name:'護盾',color:'#83c8ff'},split:{name:'分裂',color:'#d9b2ff'},volatile:{name:'爆裂',color:'#ffce79'}};
+const eventInfo={chest:{name:'星輝寶箱',icon:'◆',color:'#ffd480'},shrine:{name:'星界神壇',icon:'✦',color:'#bfa6ff'},merchant:{name:'流浪商人',icon:'¤',color:'#9eeec9'}};
+function rank(p,id){return p.arts[id]?.rank||0}
+function artName(p,id){let a=arts.find(a=>a.id===id);return p.arts[id]?.evolved?a.evo:a.name}
+function evolve(s){for(const a of arts){const k=s.p.arts[a.id];if(k&&k.rank===3&&!k.evolved&&s.p.upgrades[a.passive]){k.evolved=true;s.evolutions++;notice(s,'超武覺醒！'+a.evo);effect(s,s.p,95,a.color,.9);}}}
+function effect(s,at,ring,color,life=.55){if(s.fx.length<230)s.fx.push({x:at.x,y:at.y,ring,color,life,duration:life})}
+function aliveNearest(s,at,max=360,used=[]){let best=null,d=max;for(const e of s.m){let n=dist(e,at);if(e.hp>0&&!used.includes(e.id)&&n<d){d=n;best=e}}return best}
+function area(s,at,r,dmg,id){for(const e of s.m){if(e.hp<=0||dist(e,at)>r)continue;if(id==='frost')e.frost=Math.max(e.frost||0,s.p.arts.frost?.evolved?3:1.6);if(id==='void'&&e.kind!=='boss'){e.x+=(at.x-e.x)*.30;e.y+=(at.y-e.y)*.30}hit(s,e,dmg,id)}}
+function castArts(s,dt){
+ const p=s.p;for(const a of arts){let k=p.arts[a.id];if(!k)continue;k.cd-=dt;if(k.cd>0)continue;
+ let target=aliveNearest(s,p,280);if(!target&&a.id!=='light')continue;
+ let power=p.damage*(.82+k.rank*.38)*(k.evolved?1.65:1),at={x:p.x,y:p.y};
+ const period=a.period*(k.evolved?.72:1)*Math.max(.68,p.rate/heroes[s.hero].rate);
+ k.cd=period;
+ if(a.id==='fire'){at={x:target.x,y:target.y};let rr=k.evolved?76:36+k.rank*7;area(s,at,rr,power*1.4,a.id);effect(s,at,rr,a.color,.62);if(k.evolved){const used=[target.id];for(let j=0;j<2;j++){const other=aliveNearest(s,p,260,used);if(other){used.push(other.id);area(s,other,48,power*.6,a.id);effect(s,other,48,a.color)}}}}
+ else if(a.id==='frost'){let rr=k.evolved?100:48+k.rank*9;area(s,at,rr,power*.88,a.id);effect(s,at,rr,a.color,.85)}
+ else if(a.id==='storm'){let used=[],prev=p;for(let i=0;i<(k.evolved?9:2+k.rank);i++){const e=aliveNearest(s,prev,i===0?260:125,used);if(!e)break;used.push(e.id);if(s.fx.length<230)s.fx.push({x:prev.x,y:prev.y,x2:e.x,y2:e.y,life:.25,duration:.25,color:a.color,beam:true});hit(s,e,power,a.id);prev=e}}
+ else if(a.id==='blade'){let rr=k.evolved?100:43+k.rank*10;area(s,at,rr,power*1.2,a.id);effect(s,at,rr,a.color,.68)}
+ else if(a.id==='void'){at={x:target.x,y:target.y};let rr=k.evolved?96:42+k.rank*9;area(s,at,rr,power*1.1,a.id);effect(s,at,rr,a.color,.72)}
+ else{let rr=k.evolved?94:45+k.rank*9;area(s,at,rr,power*.95,a.id);p.hp=Math.min(p.max,p.hp+(k.evolved?15:2+k.rank*2));effect(s,at,rr,a.color,.65)}
+ }
+}
+function reaction(s,e,id,d){if(!arts.some(a=>a.id===id))return d;const old=e.element;let extra=0,name='';
+ if(old&&old!==id&&e.elementUntil>s.t&&(!e.reactedAt||s.t-e.reactedAt>.6)){
+  const pair=[old,id].sort().join('+');if(pair==='fire+frost'){extra=d*.65;name='蒸爆'}else if(pair==='frost+storm'){extra=d*.6;name='霜雷'}else if(pair==='light+void'){extra=d*.8;name='星蝕'}else if(pair==='fire+storm'){extra=d*.45;name='燃雷'}
+  if(extra){e.reactedAt=s.t;s.reactions++;effect(s,e,23,'#fff6bb',.33);floating(s,e,name,'#ffeab0');s.damage['元素共鳴']=(s.damage['元素共鳴']||0)+Math.min(extra,Math.max(0,e.hp-d))}
+ }
+ e.element=id;e.elementUntil=s.t+3.2;return d+extra
+}
+function floating(s,at,label,color){if(s.fx.length<220)s.fx.push({x:at.x,y:at.y,text:String(label),dy:-19,dx:0,color,life:.65,duration:.65})}
+function newEvent(s,type,at=null){
+ if(s.events.length>=4)return;
+ let a=s.r()*TAU,d=type==='merchant'?85:65+s.r()*32;
+ let e={type,x:at?at.x:s.p.x+Math.cos(a)*d,y:at?at.y:s.p.y+Math.sin(a)*d,expires:s.t+38,progress:0,started:false};
+ s.events.push(e);notice(s,eventInfo[type].name+'出現！靠近地圖標記。');
+}
+function rewardChest(s,quality=1){s.chests++;if(s.lootQuality.length<8)s.lootQuality.push(quality);s.p.shards+=9;s.p.xp+=Math.max(3,s.p.lv*2);notice(s,s.chests<=8?'寶箱開啟！結算可領裝備、星晶與旅途晶幣':'寶箱開啟！裝備欄位已滿，獲得星晶與晶幣');effect(s,s.p,58,'#ffdb85',.8)}
+const merchantCards=[
+ {name:'月露藥水 · 8 晶幣',icon:'♥',desc:'回復 55% 最大生命',cost:8,apply:p=>p.hp=Math.min(p.max,p.hp+p.max*.55)},
+ {name:'星力藥劑 · 12 晶幣',icon:'✦',desc:'本局傷害提升 22%',cost:12,apply:p=>p.damage*=1.22},
+ {name:'星晶袋 · 10 晶幣',icon:'◇',desc:'獲得當前一級所需星晶',cost:10,apply:p=>p.xp+=p.lv*3},
+ {name:'疾風護符 · 9 晶幣',icon:'↯',desc:'本局移動速度 +12%',cost:9,apply:p=>p.speed=Math.min(210,p.speed*1.12)},
+ {name:'月盾精華 · 11 晶幣',icon:'◈',desc:'本局減傷 +7%',cost:11,apply:p=>p.armor=Math.min(.72,p.armor+.07)},
+ {name:'流光沙漏 · 12 晶幣',icon:'✧',desc:'本局主武器攻擊間隔縮短 12%',cost:12,apply:p=>p.rate=Math.max(.1,p.rate*.88)},
+ {name:'刷新商品 · 4 晶幣',icon:'↻',desc:'重新抽出三項補給',cost:4,refresh:true,apply:()=>{}},
+ {name:'離開商人',icon:'→',desc:'保留旅途晶幣',cost:0,apply:()=>{}}
+];
+function shopOptions(s){let a=[0,1,2,3,4,5];for(let i=a.length-1;i>0;i--){let j=randInt(s.r,0,i);[a[i],a[j]]=[a[j],a[i]]}return [...a.slice(0,3),6,7]}
+function eventStep(s,dt){
+ const p=s.p,st=stages[s.stage];
+ if(s.t>=s.nextEvent&&s.t<s.duration-12){let types=['chest','shrine','merchant'];newEvent(s,types[s.eventCount<3?s.eventCount:randInt(s.r,0,2)]);s.eventCount++;s.nextEvent+=21+randInt(s.r,-2,3)}
+ if(s.t>=s.nextZone&&s.t<s.duration-6){const m=mapEvents[s.stage],a=s.r()*TAU,d=m.type==='bless'?40:6+s.r()*28;s.zones.push({x:p.x+Math.cos(a)*d,y:p.y+Math.sin(a)*d,r:m.type==='bless'?36:42+s.stage*2,life:['blast','gust'].includes(m.type)?2.25:6,warn:['blast','gust'].includes(m.type)?1.7:.9,type:m.type,color:m.color,hit:false});s.nextZone+=16;notice(s,m.name+'：'+m.desc)}
+ for(const z of s.zones){z.life-=dt;z.warn-=dt;if(z.warn>0||dist(z,p)>z.r)continue;
+  if(z.type==='bless'){p.hp=Math.min(p.max,p.hp+dt*7)}
+  else if(z.type==='blast'&&!z.hit){z.hit=true;hurt(s,13+s.stage*3)}
+  else if(z.type==='gust'&&!z.hit){z.hit=true;const a=Math.atan2(p.y-z.y,p.x-z.x);p.x+=Math.cos(a)*46;p.y+=Math.sin(a)*46;hurt(s,9);notice(s,'風暴擊退！')}
+  else if(z.type==='curse'){p.curseUntil=s.t+2.5;hurt(s,8)}
+  else if(z.type==='slow'&&s.stage===4){hurt(s,6+s.stage)}
+ }
+ s.zones=s.zones.filter(z=>z.life>0);
+ for(const e of s.events){if(e.expires<s.t)continue;const d=dist(e,p);
+  if(e.type==='chest'&&d<23){e.expires=-1;rewardChest(s,e.quality||1)}
+  else if(e.type==='merchant'&&d<23&&s.phase==='play'){e.expires=-1;s.phase='upgrade';s.choiceKind='merchant';s.choices=shopOptions(s)}
+  else if(e.type==='shrine'){
+   if(d<35){if(!e.started){e.started=true;for(let j=0;j<4;j++)spawnEnemy(s,st.types[j%st.types.length]==='elite'?'slime':st.types[j%st.types.length]);notice(s,'守住神壇 5 秒！')}
+     e.progress+=dt;if(e.progress>=5){e.expires=-1;s.shrines++;p.hp=Math.min(p.max,p.hp+p.max*.25);rewardChest(s,2);notice(s,'神壇守護成功！獲得稀有裝備與祝福')}}
+   else if(e.started)e.progress=Math.max(0,e.progress-dt*.6)
+  }
+ }
+ s.events=s.events.filter(e=>e.expires>=s.t);
+}
+
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const directions=Array.from({length:17},(_,i)=>i===0?{x:0,y:0}:{x:Math.cos((i-1)*TAU/16),y:Math.sin((i-1)*TAU/16)});
 function dirFor(x,y){if(Math.hypot(x,y)<.1)return 0;return 1+((Math.round(Math.atan2(y,x)*16/TAU)+16)%16)}
-function newRun(profile,stage,hero,seed){if(!Number.isInteger(stage)||!stages[stage]||stage>profile.unlocked||!heroes[hero])throw Error('Stage/class unavailable');
- const h=statsFor(profile,hero);return {stage,hero,seed:seed>>>0,r:rng(seed),ticks:0,t:0,phase:'play',win:false,p:{...h,x:0,y:0,hp:h.hp,max:h.hp,lv:1,xp:0,kills:0,nova:0,novaCD:0,upgrades:{},inv:0,face:1,moving:false},m:[],b:[],xp:[],hazards:[],fx:[],boss:null,bossSpawned:false,bossKilled:false,spawn:0,cd:0,eliteAt:25,nextId:1,choices:[],notice:'',noticeAt:0};}
+const runLimit=(stage,mode='normal')=>mode==='endless'?ENDLESS_LIMIT:stages[stage].duration+75;
+function newRun(profile,stage,hero,seed,mode='normal'){if(!Number.isInteger(stage)||!stages[stage]||stage>profile.unlocked||!heroes[hero]||!['normal','endless'].includes(mode)||(mode==='endless'&&stage!==5))throw Error('Stage/class unavailable');
+ const h=statsFor(profile,hero);return {stage,hero,mode,duration:mode==='endless'?ENDLESS_LIMIT:stages[stage].duration,bosses:0,nextBossAt:65,seed:seed>>>0,r:rng(seed),ticks:0,t:0,phase:'play',win:false,p:{...h,x:0,y:0,hp:h.hp,max:h.hp,lv:1,xp:0,kills:0,nova:0,novaCD:0,upgrades:{},arts:{},shards:0,inv:0,face:1,moving:false},m:[],b:[],xp:[],hazards:[],fx:[],boss:null,bossSpawned:false,bossKilled:false,spawn:0,cd:0,eliteAt:25,nextId:1,choices:[],choiceKind:'level',events:[],zones:[],nextEvent:9,nextZone:14,eventCount:0,waveAt:18,chests:0,shrines:0,evolutions:0,reactions:0,lootQuality:[],damage:{},notice:'',noticeAt:0};}
 function notice(s,msg){s.notice=msg;s.noticeAt=s.t+2.1}
 function spawnEnemy(s,kind){let r=s.r, a=r()*TAU,rad=kind==='boss'?127:kind==='elite'?125:112+r()*40,st=stages[s.stage],base=kind==='boss'?385+st.duration*.9:kind==='elite'?96:kind==='wisp'?20:kind==='bat'?19:28;
- let hp=Math.round((base+(kind==='boss'?0:Math.floor(s.t/30)*6))*st.scale);
- let e={id:s.nextId++,kind,x:s.p.x+Math.cos(a)*rad,y:s.p.y+Math.sin(a)*rad,hp,max:hp,r:kind==='boss'?22:kind==='elite'?10:kind==='bat'?7:8,speed:(kind==='boss'?30:kind==='elite'?25:kind==='bat'?39:kind==='wisp'?27:21)*(1+s.stage*.045),shot:2.3,flash:0};s.m.push(e);if(kind==='boss'){s.boss=e;s.bossSpawned=true;notice(s,'警告：'+st.boss+' 降臨！')}return e}
+ let hp=Math.round((base+(kind==='boss'?0:Math.floor(s.t/30)*6))*st.scale*(s.mode==='endless'?1+Math.floor(s.t/60)*.22:1));
+ let e={id:s.nextId++,kind,x:s.p.x+Math.cos(a)*rad,y:s.p.y+Math.sin(a)*rad,hp,max:hp,r:kind==='boss'?22:kind==='elite'?10:kind==='bat'?7:8,speed:(kind==='boss'?30:kind==='elite'?25:kind==='bat'?39:kind==='wisp'?27:21)*(1+s.stage*.045),shot:2.3,flash:0};if(kind==='elite'){e.affix=Object.keys(affixInfo)[randInt(r,0,3)];if(e.affix==='fury')e.speed*=1.42;if(e.affix==='ward'){e.hp*=1.45;e.max=e.hp}}s.m.push(e);if(kind==='boss'){s.boss=e;s.bossSpawned=true;notice(s,'警告：'+st.boss+' 降臨！')}return e}
 function burst(s,x,y,color,count=4){for(let i=0;i<count&&s.fx.length<190;i++){const a=(i/count)*TAU;s.fx.push({x,y,dx:Math.cos(a)*31,dy:Math.sin(a)*31,life:.3,color})}}
 function hurt(s,v){const p=s.p;if(p.inv>0||p.hp<=0)return;p.hp=Math.max(0,p.hp-v*(1-p.armor));p.inv=.68;burst(s,p.x,p.y,'#ff98ad',8)}
-function hit(s,e,d){if(e.hp<=0)return;e.hp-=d;e.flash=.09;if(e.hp<=0){s.p.kills++;s.xp.push({x:e.x,y:e.y,v:e.kind==='boss'?24:e.kind==='elite'?7:1});burst(s,e.x,e.y,e.kind==='boss'?'#ffb6e0':'#c8b0ff',e.kind==='boss'?18:5);if(e.kind==='boss'){s.bossKilled=true;notice(s,stages[s.stage].boss+' 已擊破！')}}}
-function shoot(s){const p=s.p;let target=null,range=Infinity;for(let e of s.m){if(e.hp<=0)continue;let d=dist(p,e);if(d<range){target=e;range=d}}if(!target||range>360)return;const st=stages[s.stage];if(s.t>=st.duration&&s.boss&&s.boss.hp>0&&dist(p,s.boss)<290){target=s.boss;range=dist(p,s.boss)}let a=Math.atan2(target.y-p.y,target.x-p.x);
+function hit(s,e,d,source='主武器'){if(e.hp<=0||d<=0)return;if(s.p.curseUntil>s.t)d*=.70;let base=d;if(e.affix==='ward'&&e.hp>e.max*.48)d*=.82;let raw=d;d=reaction(s,e,source,d);const label=arts.some(a=>a.id===source)?artName(s.p,source):source;s.damage[label]=(s.damage[label]||0)+Math.min(e.hp,raw);if(d>=s.p.damage*1.4||e.kind==='boss')floating(s,e,Math.round(d),base>=s.p.damage*1.8?'#ffdb83':'#ffffff');e.hp-=d;e.flash=.09;if(e.hp<=0){s.p.kills++;s.p.shards+=e.kind==='elite'?5:e.kind==='boss'?15:1;s.xp.push({x:e.x,y:e.y,v:e.kind==='boss'?24:e.kind==='elite'?7:1});burst(s,e.x,e.y,e.kind==='boss'?'#ffb6e0':'#c8b0ff',e.kind==='boss'?18:5);
+ if(e.affix==='volatile'&&s.zones.length<16)s.zones.push({x:e.x,y:e.y,r:29,life:1.55,warn:1.1,type:'blast',color:'#ffd180',hit:false});
+ if(e.affix==='split'&&s.m.length<125){for(let j=0;j<2;j++){const a=j*Math.PI;let q=spawnEnemy(s,'slime');q.x=e.x+Math.cos(a)*14;q.y=e.y+Math.sin(a)*14;q.hp=q.max=Math.max(7,e.max*.12)}}
+ if(e.kind==='elite'&&s.events.length<4){newEvent(s,'chest',e);s.events.at(-1).quality=2}
+ if(e.kind==='boss'){s.bossKilled=true;s.bosses++;notice(s,stages[s.stage].boss+' 已擊破！')}}}
+function shoot(s){const p=s.p;let target=null,range=Infinity;for(let e of s.m){if(e.hp<=0)continue;let d=dist(p,e);if(d<range){target=e;range=d}}if(!target||range>360)return;const st=stages[s.stage];if(s.t>=s.duration&&s.boss&&s.boss.hp>0&&dist(p,s.boss)<290){target=s.boss;range=dist(p,s.boss)}let a=Math.atan2(target.y-p.y,target.x-p.x);
  if(p.mode==='shield'){const rr=66+p.shots*12;p.hp=Math.min(p.max,p.hp+.6);if(range>rr)return;for(let e of s.m)if(dist(p,e)<rr)hit(s,e,p.damage*(1+p.pierce*.1)*(s.r()<p.crit?1.8:1));s.fx.push({x:p.x,y:p.y,life:.35,ring:rr,color:p.color});s.cd=p.rate;return}
  const sp=p.mode==='arrow'?330:p.mode==='dagger'?280:242,life=p.mode==='dagger'?.56:p.mode==='blade'?1.1:p.mode==='arrow'?1.6:1.4; if(p.mode==='dagger'&&range>155)return;
  for(let i=0;i<p.shots;i++){let ang=a+(i-(p.shots-1)/2)*(p.mode==='fan'?.24:.12);s.b.push({x:p.x,y:p.y,dx:Math.cos(ang)*sp,dy:Math.sin(ang)*sp,life,damage:p.damage*(s.r()<p.crit?1.8:1),pierce:p.pierce,hit:[],color:p.color,homing:p.mode==='homing'&&i===0,mode:p.mode});}
  s.cd=p.rate;
 }
-function enemyShot(s,e){if(s.hazards.length>220)return;let aim=Math.atan2(s.p.y-e.y,s.p.x-e.x),pat=e.kind==='boss'?stages[s.stage].pattern:'aim',angles=[];
+function enemyShot(s,e){if(s.hazards.length>220)return;let aim=Math.atan2(s.p.y-e.y,s.p.x-e.x),pat=e.kind==='boss'?(e.hp<e.max*.5?'chaos':stages[s.stage].pattern):'aim',angles=[];
  if(pat==='ring')angles=Array.from({length:10},(_,i)=>aim+i*TAU/10);
  if(pat==='aim')angles=Array.from({length:e.kind==='boss'?7:3},(_,i)=>aim+(i-(e.kind==='boss'?3:1))*.17);
  if(pat==='spiral')angles=Array.from({length:12},(_,i)=>s.t*.85+i*TAU/12);
@@ -113,31 +214,43 @@ function enemyShot(s,e){if(s.hazards.length>220)return;let aim=Math.atan2(s.p.y-
  if(pat==='chaos')angles=[...Array.from({length:12},(_,i)=>s.t*.62+i*TAU/12),aim-.18,aim,aim+.18];
  for(let i=0;i<angles.length;i++){let speed=(pat==='double'&&i%2===0?49:68)+s.stage*5;s.hazards.push({x:e.x,y:e.y,dx:Math.cos(angles[i])*speed,dy:Math.sin(angles[i])*speed,life:4.1,r:e.kind==='boss'?4:3})}
 }
-function checkLevel(s){const p=s.p;if(p.xp<p.lv*3||s.phase!=='play')return;p.xp-=p.lv*3;p.lv++;p.hp=Math.min(p.max,p.hp+10);s.phase='upgrade';let a=upgrades.map((_,i)=>i).filter(i=>!upgrades[i].ok||upgrades[i].ok(p));for(let i=a.length-1;i>0;i--){let j=randInt(s.r,0,i);[a[i],a[j]]=[a[j],a[i]]}s.choices=a.slice(0,3)}
-function choose(s,index){if(s.phase!=='upgrade'||!Number.isInteger(index)||index<0||index>=s.choices.length)return false;let u=upgrades[s.choices[index]];u.apply(s.p);s.p.upgrades[u.name]=(s.p.upgrades[u.name]||0)+1;s.phase='play';s.choices=[];checkLevel(s);return true}
+function choiceCard(s,id){if(s.choiceKind==='merchant'){const u=merchantCards[id];return {...u,disabled:s.p.shards<u.cost}}if(id<upgrades.length)return upgrades[id];const a=arts[id-upgrades.length],k=s.p.arts[a.id];return {name:a.name+' · '+(k?'升至 '+(k.rank+1)+' 級':'新技能'),desc:a.desc+'｜III 級 + '+a.passive+' → '+a.evo,icon:a.icon}}
+function checkLevel(s){const p=s.p;if(p.xp<p.lv*3||s.phase!=='play')return;p.xp-=p.lv*3;p.lv++;p.hp=Math.min(p.max,p.hp+10);s.phase='upgrade';s.choiceKind='level';let a=upgrades.map((_,i)=>i).filter(i=>!upgrades[i].ok||upgrades[i].ok(p));const available=arts.map((v,i)=>i+upgrades.length).filter(i=>{let k=p.arts[arts[i-upgrades.length].id];return k?k.rank<3:Object.keys(p.arts).length<3});const shuffle=list=>{for(let i=list.length-1;i>0;i--){let j=randInt(s.r,0,i);[list[i],list[j]]=[list[j],list[i]]}return list};shuffle(a);shuffle(available);
+ let picks=available.length?[available[0]]:[];if(p.lv<=3&&available.length>1)picks.push(available[1]);else{const linked=arts.find(v=>p.arts[v.id]?.rank===3&&!p.arts[v.id].evolved&&!p.upgrades[v.passive]);if(linked){const id=upgrades.findIndex(v=>v.name===linked.passive);if(a.includes(id)){picks.push(id);a=a.filter(v=>v!==id)}}}
+ s.choices=[...picks,...a].slice(0,3)}
+function choose(s,index){if(s.phase!=='upgrade'||!Number.isInteger(index)||index<0||index>=s.choices.length)return false;const id=s.choices[index],p=s.p;
+ if(s.choiceKind==='merchant'){const u=merchantCards[id];if(!u||p.shards<u.cost)return false;p.shards-=u.cost;if(u.refresh){s.choices=shopOptions(s);return true}u.apply(p);if(u.cost)notice(s,'交易完成：'+u.name)}
+ else if(id<upgrades.length){let u=upgrades[id];u.apply(p);p.upgrades[u.name]=(p.upgrades[u.name]||0)+1}
+ else{const a=arts[id-upgrades.length];let k=p.arts[a.id];if(k)k.rank++;else p.arts[a.id]={rank:1,evolved:false,cd:.1}}
+ s.phase='play';s.choiceKind='level';s.choices=[];evolve(s);checkLevel(s);return true}
 function finish(s,win){s.phase='end';s.win=win}
 // 每幀固定 1/30 秒，輸入僅允許 17 種方向。伺服器重演同一時序。
 function step(s,dir){if(s.phase!=='play'||!Number.isInteger(dir)||dir<0||dir>16)return false;
- const dt=DT,p=s.p,st=stages[s.stage],v=directions[dir];s.t=++s.ticks*dt;p.x+=v.x*p.speed*dt;p.y+=v.y*p.speed*dt;p.moving=dir!==0;if(Math.abs(v.x)>.05)p.face=Math.sign(v.x);p.inv=Math.max(0,p.inv-dt);p.hp=Math.min(p.max,p.hp+p.regen*dt);
- s.spawn-=dt;if(s.t<st.duration&&s.spawn<=0&&s.m.length<135){let k=st.types[randInt(s.r,0,st.types.length-1)];if(k==='elite'&&(s.t<35||s.r()<.68))k='slime';spawnEnemy(s,k);s.spawn=Math.max(.26,st.spawn-s.t*.0026)}
- if(s.t>=s.eliteAt&&s.eliteAt<st.duration-20){spawnEnemy(s,'elite');s.eliteAt+=30}if(s.t>=st.duration-25&&!s.bossSpawned)spawnEnemy(s,'boss');
- s.cd-=dt;if(s.cd<=0)shoot(s);
- for(const e of s.m){if(e.hp<=0)continue;let a=Math.atan2(p.y-e.y,p.x-e.x),d=dist(e,p),speed=e.speed+Math.min(12,s.t*.065)+(e.kind==='boss'&&d>95?Math.min(125,(d-95)*1.1):0);e.x+=Math.cos(a)*speed*dt;e.y+=Math.sin(a)*speed*dt;e.flash=Math.max(0,e.flash-dt);if(d<e.r+7)hurt(s,(e.kind==='boss'?17:e.kind==='elite'?12:7)*(1+s.stage*.12));if(e.kind==='boss'||e.kind==='elite'){e.shot-=dt;if(e.shot<=0&&d<290){enemyShot(s,e);e.shot=e.kind==='boss'?Math.max(1.25,2.2-s.stage*.11):4}}}
+ const dt=DT,p=s.p,st=stages[s.stage],v=directions[dir];if(p.hp<=0){finish(s,false);return true}s.t=++s.ticks*dt;const slow=s.zones.some(z=>z.type==='slow'&&z.warn<=0&&dist(z,p)<z.r)?.65:1;p.x+=v.x*p.speed*dt*slow;p.y+=v.y*p.speed*dt*slow;p.moving=dir!==0;if(Math.abs(v.x)>.05)p.face=Math.sign(v.x);p.inv=Math.max(0,p.inv-dt);p.hp=Math.min(p.max,p.hp+p.regen*dt);
+ s.spawn-=dt;if(s.t<s.duration&&s.spawn<=0&&s.m.length<135){let k=st.types[randInt(s.r,0,st.types.length-1)];if(k==='elite'&&(s.t<35||s.r()<.68))k='slime';spawnEnemy(s,k);s.spawn=Math.max(.24,st.spawn*.81-s.t*.0026)}
+ if(s.t>=s.waveAt&&s.t<s.duration-15){for(let j=0;j<Math.min(6+s.stage,11)&&s.m.length<135;j++)spawnEnemy(s,st.types[j%st.types.length]==='elite'?'slime':st.types[j%st.types.length]);s.waveAt+=23;notice(s,'怪物浪潮來襲！')}
+ if(s.t>=s.eliteAt&&s.eliteAt<s.duration-20){spawnEnemy(s,'elite');s.eliteAt+=30}if(s.mode==='endless'){if(s.t>=s.nextBossAt&&(!s.boss||s.boss.hp<=0)){spawnEnemy(s,'boss');s.bossKilled=false;s.nextBossAt=s.t+65;notice(s,'無盡試煉 · 第 '+(s.bosses+1)+' 位首領降臨！')}}else if(s.t>=s.duration-25&&!s.bossSpawned)spawnEnemy(s,'boss');
+ s.cd-=dt;if(s.cd<=0)shoot(s);castArts(s,dt);
+ for(const e of s.m){if(e.hp<=0)continue;let a=Math.atan2(p.y-e.y,p.x-e.x),d=dist(e,p),speed=(e.speed+Math.min(12,s.t*.065))*((e.frost||0)>0?.58:1)+(e.kind==='boss'&&d>95?Math.min(125,(d-95)*1.1):0);e.frost=Math.max(0,(e.frost||0)-dt);e.x+=Math.cos(a)*speed*dt;e.y+=Math.sin(a)*speed*dt;e.flash=Math.max(0,e.flash-dt);if(d<e.r+7)hurt(s,(e.kind==='boss'?17:e.kind==='elite'?12:7)*(1+s.stage*.12));if(e.kind==='boss'&&e.hp<e.max*.5&&!e.enraged){e.enraged=true;notice(s,'首領進入第二階段！');e.speed*=1.20;effect(s,e,68,'#ff83bc',.9)}
+ if(e.kind==='boss'||e.kind==='elite'){e.shot-=dt;if(e.shot<=0&&d<290){enemyShot(s,e);e.shot=e.kind==='boss'?Math.max(.95,2.2-s.stage*.11-(e.enraged?.55:0)):4}}}
  for(const b of s.b){if(b.homing){let en=null,d=125;for(let e of s.m){let l=dist(e,b);if(e.hp>0&&!b.hit.includes(e.id)&&l<d){d=l;en=e}}if(en){let a=Math.atan2(en.y-b.y,en.x-b.x);b.dx=b.dx*(1-dt*6)+Math.cos(a)*242*dt*6;b.dy=b.dy*(1-dt*6)+Math.sin(a)*242*dt*6}}
  b.x+=b.dx*dt;b.y+=b.dy*dt;b.life-=dt;for(let e of s.m){if(b.life>0&&e.hp>0&&!b.hit.includes(e.id)&&dist(b,e)<e.r+5){hit(s,e,b.damage);b.hit.push(e.id);if(b.pierce--<=0){b.life=0;break}}}}
  for(const b of s.hazards){b.x+=b.dx*dt;b.y+=b.dy*dt;b.life-=dt;if(b.life>0&&dist(b,p)<b.r+6){hurt(s,10+s.stage*2);b.life=0}}
- if(p.nova){p.novaCD-=dt;if(p.novaCD<=0){p.novaCD=3;let rr=42+p.nova*8;for(let e of s.m)if(dist(p,e)<rr)hit(s,e,24+p.nova*23);s.fx.push({x:p.x,y:p.y,life:.35,ring:rr,color:p.color})}}
+ if(p.nova){p.novaCD-=dt;if(p.novaCD<=0){p.novaCD=3;let rr=42+p.nova*8;for(let e of s.m)if(dist(p,e)<rr)hit(s,e,24+p.nova*23,'星環護體');s.fx.push({x:p.x,y:p.y,life:.35,ring:rr,color:p.color})}}
  for(const x of s.xp){let d=dist(x,p);if(d<p.magnet&&d>0){const z=Math.min(170,d/dt);x.x+=(p.x-x.x)/d*z*dt;x.y+=(p.y-x.y)/d*z*dt}if(dist(x,p)<10){p.xp+=x.v;x.v=0}}
- for(let f of s.fx){f.life-=dt;if(!f.ring){f.x+=f.dx*dt;f.y+=f.dy*dt}}
+ eventStep(s,dt);
+ for(let f of s.fx){f.life-=dt;if(!f.ring&&!f.beam){f.x+=f.dx*dt;f.y+=f.dy*dt}}
  s.m=s.m.filter(e=>e.hp>0&&(e.kind==='boss'||dist(e,p)<410));s.b=s.b.filter(b=>b.life>0).slice(-250);s.hazards=s.hazards.filter(b=>b.life>0);s.xp=s.xp.filter(e=>e.v).slice(-280);s.fx=s.fx.filter(f=>f.life>0);
- if(p.hp<=0||s.t>=st.duration+75){finish(s,false);return true}if(s.t>=st.duration&&s.bossKilled){finish(s,true);return true}checkLevel(s);return true
+ if(p.hp<=0){finish(s,false);return true}if(s.mode==='endless'){if(s.t>=s.duration){finish(s,true);return true}}else{if(s.t>=s.duration+75){finish(s,false);return true}if(s.t>=s.duration&&s.bossKilled){finish(s,true);return true}}checkLevel(s);return true
 }
-function settle(profile,s,r=Math.random){if(s.phase!=='end')throw Error('Run incomplete');const first=s.win&&!profile.cleared.includes(s.stage),reward=Math.floor(s.p.kills*.65)+Math.floor(s.t*.24)+(s.win?80+35*s.stage:0)+(first?50:0),loot=[];profile.gold+=reward;profile.best=Math.max(profile.best,s.p.kills);
+function settle(profile,s,r=Math.random){if(s.phase!=='end')throw Error('Run incomplete');const first=s.mode==='normal'&&s.win&&!profile.cleared.includes(s.stage),reward=Math.floor(s.p.kills*.65)+Math.floor(s.t*.24)+(s.win?80+35*s.stage:0)+(first?50:0)+s.chests*9+s.shrines*12+(s.mode==='endless'?s.bosses*38:0),loot=[];profile.gold+=reward;profile.best=Math.max(profile.best,s.p.kills);
  if(s.win){if(first){profile.cleared.push(s.stage);profile.unlocked=Math.min(stages.length-1,Math.max(profile.unlocked,s.stage+1))}const n=first?3:2;for(let i=0;i<n;i++)loot.push(makeItem(profile,r,s.stage,i===0?(first?2:1):0))}
  else if(s.p.kills>=15)loot.push(makeItem(profile,r,s.stage,0));
- let overflow=0;for(const it of loot)if(!addItem(profile,it))overflow+=sellValue(it);return {win:s.win,first,reward,loot,overflow,kills:s.p.kills,seconds:Math.floor(s.t),level:s.p.lv,stage:s.stage,hero:s.hero};
+ if(s.mode==='endless'){profile.endlessBest=Math.max(profile.endlessBest||0,Math.floor(s.t));for(let i=0;i<Math.min(s.bosses,6);i++)loot.push(makeItem(profile,r,s.stage,2))}
+ for(const quality of s.lootQuality.slice(0,8))loot.push(makeItem(profile,r,s.stage,quality));
+ let overflow=0;for(const it of loot)if(!addItem(profile,it))overflow+=sellValue(it);return {win:s.win,first,reward,loot,overflow,kills:s.p.kills,seconds:Math.floor(s.t),level:s.p.lv,stage:s.stage,hero:s.hero,mode:s.mode,bosses:s.bosses,chests:s.chests,shrines:s.shrines,evolutions:s.evolutions,reactions:s.reactions,damage:s.damage};
 }
 // 重演必須逐筆驗證方向、步數與升級選項，拒絕未完成或超額遊戲。
-function replay(profile,stage,hero,seed,log){if(!Array.isArray(log)||log.length>20000)throw Error('invalid log');let s=newRun(profile,stage,hero,seed),max=Math.ceil((stages[stage].duration+76)*30);for(const entry of log){if(!Array.isArray(entry)||entry.length!==2||!entry.every(Number.isInteger))throw Error('invalid input');let [d,n]=entry;if(n===0){if(!choose(s,d))throw Error('invalid upgrade');continue}if(n<1||n>900||d<0||d>16||s.ticks+n>max)throw Error('invalid input range');for(let i=0;i<n;i++)if(!step(s,d))throw Error('input outside battle')}if(s.phase!=='end')throw Error('run not finished');return s}
-return {TAU,DT,BAG_MAX,heroes,stages,slots,rarity,affixes,upgrades,clone,rng,newProfile,validProfile,statsFor,itemName,intrinsic,equippedItems,sellValue,forgeCost,rerollCost,command,newRun,step,choose,settle,replay,dirFor,makeItem,developerCommand};
+function replay(profile,stage,hero,seed,log,mode='normal'){if(!Array.isArray(log)||log.length>20000)throw Error('invalid log');let s=newRun(profile,stage,hero,seed,mode),max=Math.ceil((runLimit(stage,mode)+1)*30);for(const entry of log){if(!Array.isArray(entry)||entry.length!==2||!entry.every(Number.isInteger))throw Error('invalid input');let [d,n]=entry;if(n===0){if(!choose(s,d))throw Error('invalid upgrade');continue}if(n<1||n>900||d<0||d>16||s.ticks+n>max)throw Error('invalid input range');for(let i=0;i<n;i++)if(!step(s,d))throw Error('input outside battle')}if(s.phase!=='end')throw Error('run not finished');return s}
+return {VERSION,ENDLESS_LIMIT,runLimit,TAU,DT,BAG_MAX,heroes,stages,slots,rarity,affixes,upgrades,arts,talents,talentCost,mapEvents,affixInfo,eventInfo,artName,choiceCard,clone,rng,newProfile,validProfile,statsFor,itemName,intrinsic,equippedItems,sellValue,forgeCost,rerollCost,command,newRun,step,choose,settle,replay,dirFor,makeItem,developerCommand};
 });

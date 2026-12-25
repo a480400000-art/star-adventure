@@ -38,7 +38,7 @@ const server=http.createServer(async(req,res)=>{
  const url=new URL(req.url,'http://localhost'),p=url.pathname,ip=req.socket.remoteAddress||'none';
  if(p.startsWith('/api/')){
   if(limited(ip+':api',160,60))return error(res,429,'請稍後再試');
-  if(req.method==='GET'&&p==='/api/status')return respond(res,200,{authoritative:true,version:'0.6.2',replay:true,accounts:true});
+  if(req.method==='GET'&&p==='/api/status')return respond(res,200,{authoritative:true,version:E.VERSION,replay:true,accounts:true});
   if(req.method!=='POST')return error(res,405,'Method not allowed');
   if(req.headers['sec-fetch-site']==='cross-site')return error(res,403,'異常來源');
   if(req.headers.origin){const host=req.headers.host;try{if(new URL(req.headers.origin).host!==host)return error(res,403,'異常來源')}catch{return error(res,403,'異常來源')}}
@@ -72,10 +72,10 @@ const server=http.createServer(async(req,res)=>{
    if(s.active)return error(res,409,'冒險進行中，不能修改裝備');const r=E.command(s.profile,data,random);if(!r.ok)return error(res,400,r.message);persist();return respond(res,200,{profile:s.profile,message:r.message});
   }
   if(p==='/api/start'){
-   const stage=data.stage,hero=data.hero;
-   if(!Number.isInteger(stage)||stage<0||stage>s.profile.unlocked||!E.stages[stage]||!Number.isInteger(hero)||!E.heroes[hero]||hero!==s.profile.selected){logRejected('invalid-stage',s);return error(res,400,'未解鎖的關卡或職業')}
+   const stage=data.stage,hero=data.hero,mode=data.mode===undefined?'normal':data.mode;
+   if(!Number.isInteger(stage)||stage<0||stage>s.profile.unlocked||!E.stages[stage]||!Number.isInteger(hero)||!E.heroes[hero]||hero!==s.profile.selected||!['normal','endless'].includes(mode)||(mode==='endless'&&stage!==5)){logRejected('invalid-stage',s);return error(res,400,'未解鎖的關卡或職業')}
    if(s.active)return error(res,409,'已有尚未結算的冒險，請先放棄');
-   const seed=crypto.randomBytes(4).readUInt32LE(0),id=secret();s.active={id,stage,hero,seed,issued:Date.now(),snapshot:E.clone(s.profile)};persist();
+   const seed=crypto.randomBytes(4).readUInt32LE(0),id=secret();s.active={id,stage,hero,mode,seed,issued:Date.now(),snapshot:E.clone(s.profile),version:E.VERSION};persist();
    return respond(res,200,{run:id,seed,profile:s.profile});
   }
   if(p==='/api/abandon'){if(!validRun(s,data.run))return error(res,409,'冒險已不存在');s.active=null;persist();return respond(res,200,{ok:true})}
@@ -83,13 +83,13 @@ const server=http.createServer(async(req,res)=>{
    if(s.lastResult&&data.run===s.lastResult.id)return respond(res,200,{profile:s.profile,result:s.lastResult.result});
    if(!validRun(s,data.run)){logRejected('invalid-run',s);return error(res,409,'冒險憑證無效或已逾時')}
    if(limited(s.id+':replay',4,60))return error(res,429,'重演次數過多');
-   const a=s.active;let battle;
+   const a=s.active;let battle;if(a.version!==E.VERSION){s.active=null;persist();return error(res,409,'版本更新，舊冒險無法重演，請重新挑戰')}
    try{
     // 先快速驗證輸入總長、最短實際遊玩時間，再重演；任何額外傷害/金幣欄位都不採用。
     if(!Array.isArray(data.log)||data.log.length>20000)throw Error('輸入長度異常');
     let ticks=0;for(const x of data.log){if(!Array.isArray(x)||x.length!==2||!x.every(Number.isInteger)||x[1]<0||x[1]>900)throw Error('輸入格式異常');ticks+=x[1]}
-    if(ticks>(E.stages[a.stage].duration+76)*30||ticks*1000/30>Date.now()-a.issued+1800)throw Error('戰鬥時間不合理');
-    battle=E.replay(a.snapshot,a.stage,a.hero,a.seed,data.log);
+    if(ticks>(E.runLimit(a.stage,a.mode)+1)*30||ticks*1000/30>Date.now()-a.issued+1800)throw Error('戰鬥時間不合理');
+    battle=E.replay(a.snapshot,a.stage,a.hero,a.seed,data.log,a.mode);
    }catch(e){logRejected('replay-invalid',s,e.message);s.active=null;persist();return error(res,422,'驗證未通過：'+e.message)}
    // 切勿使用客戶端傳來的勝負、金錢、裝備或傷害；完全由伺服器重演資料產生。
    const result=E.settle(s.profile,battle,random);s.lastResult={id:a.id,result};s.active=null;persist();return respond(res,200,{profile:s.profile,result});
@@ -99,7 +99,7 @@ const server=http.createServer(async(req,res)=>{
  // 靜態檔案僅允許指定的客戶端與素材；絕不提供 server/data 或其他路徑。
  if(req.method!=='GET'&&req.method!=='HEAD')return error(res,405,'Method not allowed');
  const pathname=p==='/'?'/index.html':p==='/client/'?'/client/index.html':p;
- const allowed=new Set(['/index.html','/client/index.html','/client/game.css','/client/game.js','/shared/engine.js','/assets/moon-sakura.jpg','/assets/battle-atlas.webp','/assets/hero-expansion.webp','/assets/stage-ground.webp','/assets/stage-props.webp']);
+ const allowed=new Set(['/index.html','/client/index.html','/client/game.css','/client/game.js','/shared/engine.js','/assets/moon-sakura.jpg','/assets/battle-atlas.webp','/assets/hero-expansion.webp','/assets/stage-ground.webp','/assets/stage-props.webp','/assets/event-atlas.webp']);
  if(!allowed.has(pathname))return error(res,404,'Not found');
  const target=path.join(ROOT,pathname),types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.jpg':'image/jpeg','.webp':'image/webp'};
  const length=fs.statSync(target).size;res.writeHead(200,{'Content-Type':types[path.extname(target)],'Content-Length':length,'Cache-Control':'no-cache','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'"});
