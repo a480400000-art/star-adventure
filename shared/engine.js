@@ -3,7 +3,7 @@
  * 伺服器用相同種子與輸入紀錄重演，禁止信任玩家上傳的傷害、金幣、掉落與通關數值。 */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.StarEngine=api})(typeof globalThis!=='undefined'?globalThis:this,function(){
 'use strict';
-const VERSION='0.9.0', ENDLESS_LIMIT=600, TAU=Math.PI*2, DT=1/30, BAG_MAX=72, DASH_FLAG=17, MAX_INPUT=33, DASH_COOLDOWN=4.5;
+const VERSION='0.9.1', ENDLESS_LIMIT=600, TAU=Math.PI*2, DT=1/30, BAG_MAX=72, DASH_FLAG=17, MAX_INPUT=33, DASH_COOLDOWN=4.5;
 const heroes=[
  {name:'星璃',job:'星光法師',trait:'星術親和',traitDesc:'所有星術傷害 +15%',weapon:'追蹤星彈',desc:'追蹤星光魔彈，穩定遠距攻擊。',hp:110,speed:83,damage:23,rate:.52,shots:1,pierce:0,mode:'homing',color:'#9ce6e2',crit:.08,armor:0,regen:0},
  {name:'夜汐',job:'月輪魔女',trait:'月相共鳴',traitDesc:'元素共鳴額外傷害 +30%',weapon:'月輪散射',desc:'三重月輪，適合清理群怪。',hp:92,speed:94,damage:15,rate:.63,shots:3,pierce:0,mode:'fan',color:'#c5a9ff',crit:.07,armor:0,regen:0},
@@ -163,7 +163,7 @@ function demoTrade(p,owner,cmd){const m=demoMarket(p,owner);
  if(cmd.type==='list')return marketList(m,p,owner,cmd.id,cmd.price);
  if(cmd.type==='cancel')return marketCancel(m,p,owner,cmd.id);
  if(cmd.type==='buy'){const l=m.listings.find(x=>x.id===cmd.id);if(!l||l.seller!=='行商（NPC）')return marketFail('試玩僅能向 NPC 購買');return marketBuy(m,p,owner,{gold:0},cmd.id,cmd.price)}
- if(cmd.type==='simulate'){const l=m.listings.find(x=>x.id===cmd.id&&x.seller===owner);if(!l)return marketFail('找不到自己的待售裝備');if(l.price>marketSuggested(l.item))return marketFail('模擬買家僅接受建議售價以下');return marketBuy(m,{gold:l.price,bag:[],nextId:1},'模擬買家（NPC）',p,l.id,l.price)}
+ if(cmd.type==='simulate'){const l=m.listings.find(x=>x.id===cmd.id&&x.seller===owner);if(!l)return marketFail('找不到自己的待售裝備');if(l.price>marketSuggested(l.item))return marketFail('模擬買家僅接受建議售價以下');const r=marketBuy(m,{gold:l.price,bag:[],nextId:1},'模擬買家（NPC）',p,l.id,l.price);if(r.ok)r.message='模擬成交：'+itemName(l.item)+'，收到 '+marketValue(l.price)+' 星幣（手續費 '+Math.ceil(l.price*MARKET_FEE)+'）';return r}
  return marketFail('未知交易操作');
 }
 const upgrades=[

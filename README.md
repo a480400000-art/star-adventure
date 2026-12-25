@@ -1,9 +1,9 @@
-# 星野冒險：星界覺醒 V0.9.0
+# 星野冒險：星界覺醒 V0.9.1
 
 **© 2026 風風｜保留所有權利。**
 
 ## 遊玩
-公開測試版：[GitHub Pages](https://a480400000-art.github.io/star-adventure/?v=090)。
+公開測試版：[GitHub Pages](https://a480400000-art.github.io/star-adventure/?v=091)。
 GitHub Pages 是靜態客戶端，提供「一般玩家」及「開發者測試」兩種免密碼本機試玩帳號，存檔分離。一般玩家保留 V0.6 的原本存檔；開發者的測試星幣、關卡與裝備不影響玩家。這不是正式登入或安全的商城、排行榜、多人、付費服務。
 
 - 電腦：WASD／方向鍵；手機：觸控拖曳；自動攻擊。空白鍵或星閃按鈕：沿移動方向衝刺（冷卻 4.5 秒）。
@@ -83,6 +83,7 @@ node server/server.js
 在根目錄執行 `node tests/equipment.test.js`、`node tests/engine.test.js` 、`node tests/client.test.js` 、`node tests/awakening.test.js` 、`node tests/frontier.test.js` 、`node tests/mmorpg.test.js`、`node tests/market-server.test.js` 及 `node tests/server.test.js`。
 
 ## 版本紀錄
+- V0.9.1：修正 NPC 模擬交易的賣家收款提示。
 - V0.9.0：副本四難度、武器裝等 Lv.24、局內掉裝、裝備評分、玩家一口價拍賣場與 NPC 試玩市場。
 - V0.8.0：快速開局、七職業被動、主動閃避、三種星契、六關星章挑戰、戰鬥與行動裝置繪圖優化。
 - V0.7.2：+5 至 +12 精煉失敗降一級，不破壞裝備；安全精煉至 +4 與成功率不變。
