@@ -5,7 +5,8 @@
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const E=require('../shared/engine.js'),ROOT=path.resolve(__dirname,'..'),DATA=path.resolve(process.env.STAR_DATA||path.join(__dirname,'data'));
 fs.mkdirSync(DATA,{recursive:true,mode:0o700});const FILE=path.join(DATA,'accounts-v1.json');
-let db={users:{},sessions:{}};try{db=JSON.parse(fs.readFileSync(FILE,'utf8'))}catch(e){if(e.code!=='ENOENT')throw e}
+let db={users:{},sessions:{},market:E.newMarket()};try{db=JSON.parse(fs.readFileSync(FILE,'utf8'))}catch(e){if(e.code!=='ENOENT')throw e}
+if(!db.market)db.market=E.newMarket();
 function persist(){const tmp=FILE+'.tmp';fs.writeFileSync(tmp,JSON.stringify(db),{mode:0o600});fs.renameSync(tmp,FILE)}
 const secret=()=>crypto.randomBytes(32).toString('hex'),hash=t=>crypto.createHash('sha256').update(t).digest('hex'),random=()=>crypto.randomInt(0,4294967296)/4294967296;
 const has=(x,k)=>Object.prototype.hasOwnProperty.call(x,k);
@@ -38,7 +39,7 @@ const server=http.createServer(async(req,res)=>{
  const url=new URL(req.url,'http://localhost'),p=url.pathname,ip=req.socket.remoteAddress||'none';
  if(p.startsWith('/api/')){
   if(limited(ip+':api',160,60))return error(res,429,'請稍後再試');
-  if(req.method==='GET'&&p==='/api/status')return respond(res,200,{authoritative:true,version:E.VERSION,replay:true,accounts:true});
+  if(req.method==='GET'&&p==='/api/status')return respond(res,200,{authoritative:true,version:E.VERSION,replay:true,accounts:true,market:true});
   if(req.method!=='POST')return error(res,405,'Method not allowed');
   if(req.headers['sec-fetch-site']==='cross-site')return error(res,403,'異常來源');
   if(req.headers.origin){const host=req.headers.host;try{if(new URL(req.headers.origin).host!==host)return error(res,403,'異常來源')}catch{return error(res,403,'異常來源')}}
@@ -68,14 +69,35 @@ const server=http.createServer(async(req,res)=>{
    const r=E.developerCommand(s.profile,data.op,random);if(!r.ok)return error(res,400,r.message);
    console.info(JSON.stringify({time:new Date().toISOString(),event:'developer-test',account:s.id,op:data.op}));persist();return respond(res,200,{profile:s.profile,message:r.message});
   }
+  if(p==='/api/market'){
+   const sandbox=s.role==='developer',owner=sandbox?'developer':s.username;
+   if(data.type==='view'){const m=sandbox?E.demoMarket(s.profile,owner):db.market;return respond(res,200,{profile:s.profile,market:E.marketView(m,owner),sandbox})}
+   if(s.active)return error(res,409,'冒險進行中，不能交易');
+   if(limited(s.id+':market',30,60))return error(res,429,'交易操作過於頻繁');
+   const before=E.clone(s.profile),beforeMarket=E.clone(db.market);let seller=null,sellerBefore=null,r;
+   if(sandbox)r=E.demoTrade(s.profile,owner,data);
+   else if(data.type==='list')r=E.marketList(db.market,s.profile,owner,data.id,data.price);
+   else if(data.type==='cancel')r=E.marketCancel(db.market,s.profile,owner,data.id);
+   else if(data.type==='buy'){
+    const listing=db.market.listings.find(l=>l.id===data.id);
+    seller=listing&&has(db.users,listing.seller)?db.users[listing.seller]:null;
+    if(!seller||seller.role!=='player')return error(res,400,'找不到商品或賣家');
+    sellerBefore=E.clone(seller.profile);r=E.marketBuy(db.market,s.profile,owner,seller.profile,data.id,data.price);
+   }else return error(res,400,'無效交易操作');
+   if(!r.ok)return error(res,400,r.message);
+   try{persist()}catch(e){s.profile=before;db.market=beforeMarket;if(seller&&seller!==s)seller.profile=sellerBefore;throw e}
+   console.info(JSON.stringify({time:new Date().toISOString(),event:'market',account:s.id,op:data.type,sandbox,listing:data.id}));
+   const m=sandbox?E.demoMarket(s.profile,owner):db.market;
+   return respond(res,200,{profile:s.profile,market:E.marketView(m,owner),message:r.message,sandbox});
+  }
   if(p==='/api/command'){
    if(s.active)return error(res,409,'冒險進行中，不能修改裝備');const r=E.command(s.profile,data,random);if(!r.ok)return error(res,400,r.message);persist();return respond(res,200,{profile:s.profile,message:r.message,...(r.refine?{refine:r.refine}:{}),...(r.sale?{sale:r.sale}:{})});
   }
   if(p==='/api/start'){
-   const stage=data.stage,hero=data.hero,mode=data.mode===undefined?'normal':data.mode;
-   if(!Number.isInteger(stage)||stage<0||stage>s.profile.unlocked||!E.stages[stage]||!Number.isInteger(hero)||!E.heroes[hero]||hero!==s.profile.selected||!['normal','endless'].includes(mode)||(mode==='endless'&&stage!==5)){logRejected('invalid-stage',s);return error(res,400,'未解鎖的關卡或職業')}
+   const stage=data.stage,hero=data.hero,mode=data.mode===undefined?'normal':data.mode,tier=data.tier===undefined?0:data.tier;
+   if(!E.tierUnlocked(s.profile,stage,tier)||!Number.isInteger(hero)||!E.heroes[hero]||hero!==s.profile.selected||!['normal','endless'].includes(mode)||(mode==='endless'&&(stage!==5||tier!==0))){logRejected('invalid-stage',s);return error(res,400,'未解鎖的關卡或職業')}
    if(s.active)return error(res,409,'已有尚未結算的冒險，請先放棄');
-   const seed=crypto.randomBytes(4).readUInt32LE(0),id=secret();s.active={id,stage,hero,mode,seed,issued:Date.now(),snapshot:E.clone(s.profile),version:E.VERSION};persist();
+   const seed=crypto.randomBytes(4).readUInt32LE(0),id=secret();s.active={id,stage,hero,mode,tier,seed,issued:Date.now(),snapshot:E.clone(s.profile),version:E.VERSION};persist();
    return respond(res,200,{run:id,seed,profile:s.profile});
   }
   if(p==='/api/abandon'){if(!validRun(s,data.run))return error(res,409,'冒險已不存在');s.active=null;persist();return respond(res,200,{ok:true})}
@@ -89,7 +111,7 @@ const server=http.createServer(async(req,res)=>{
     if(!Array.isArray(data.log)||data.log.length>20000)throw Error('輸入長度異常');
     let ticks=0;for(const x of data.log){if(!Array.isArray(x)||x.length!==2||!x.every(Number.isInteger)||x[1]<0||x[1]>900||x[0]<0||(x[1]>0&&x[0]>E.MAX_INPUT))throw Error('輸入格式異常');ticks+=x[1]}
     if(ticks>(E.runLimit(a.stage,a.mode)+1)*30||ticks*1000/30>Date.now()-a.issued+1800)throw Error('戰鬥時間不合理');
-    battle=E.replay(a.snapshot,a.stage,a.hero,a.seed,data.log,a.mode);
+    battle=E.replay(a.snapshot,a.stage,a.hero,a.seed,data.log,a.mode,a.tier??0);
    }catch(e){logRejected('replay-invalid',s,e.message);s.active=null;persist();return error(res,422,'驗證未通過：'+e.message)}
    // 切勿使用客戶端傳來的勝負、金錢、裝備或傷害；完全由伺服器重演資料產生。
    const result=E.settle(s.profile,battle,random);s.lastResult={id:a.id,result};s.active=null;persist();return respond(res,200,{profile:s.profile,result});

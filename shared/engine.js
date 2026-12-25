@@ -1,9 +1,9 @@
-/* 星野冒險 V0.8｜© 2026 風風，保留所有權利。
+/* 星野冒險 V0.9｜© 2026 風風，保留所有權利。
  * 客戶端與伺服器共用的確定性戰鬥規則；不依賴 DOM、系統時間或網路。
  * 伺服器用相同種子與輸入紀錄重演，禁止信任玩家上傳的傷害、金幣、掉落與通關數值。 */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.StarEngine=api})(typeof globalThis!=='undefined'?globalThis:this,function(){
 'use strict';
-const VERSION='0.8.0', ENDLESS_LIMIT=600, TAU=Math.PI*2, DT=1/30, BAG_MAX=72, DASH_FLAG=17, MAX_INPUT=33, DASH_COOLDOWN=4.5;
+const VERSION='0.9.0', ENDLESS_LIMIT=600, TAU=Math.PI*2, DT=1/30, BAG_MAX=72, DASH_FLAG=17, MAX_INPUT=33, DASH_COOLDOWN=4.5;
 const heroes=[
  {name:'星璃',job:'星光法師',trait:'星術親和',traitDesc:'所有星術傷害 +15%',weapon:'追蹤星彈',desc:'追蹤星光魔彈，穩定遠距攻擊。',hp:110,speed:83,damage:23,rate:.52,shots:1,pierce:0,mode:'homing',color:'#9ce6e2',crit:.08,armor:0,regen:0},
  {name:'夜汐',job:'月輪魔女',trait:'月相共鳴',traitDesc:'元素共鳴額外傷害 +30%',weapon:'月輪散射',desc:'三重月輪，適合清理群怪。',hp:92,speed:94,damage:15,rate:.63,shots:3,pierce:0,mode:'fan',color:'#c5a9ff',crit:.07,armor:0,regen:0},
@@ -22,6 +22,19 @@ const stages=[
  {name:'霜月古道',boss:'霜月女王',duration:210,scale:1.82,spawn:.72,pattern:'double',palette:['#364d62','#466175','#4d6b7e','#b7d8e5','#eaf5ff'],tint:'#b8d3f7',pos:'65% 35%',desc:'雙重環形彈幕',types:['wisp','wisp','bat','elite']},
  {name:'月蝕神殿',boss:'月蝕之主',duration:240,scale:2.08,spawn:.67,pattern:'chaos',palette:['#3d314e','#483655','#523d62','#ad87bf','#f3a5cb'],tint:'#bf7cbf',pos:'90% 50%',desc:'最終首領與密集彈幕',types:['elite','wisp','bat','slime']}
 ];
+// Difficulty layers reuse the six original environments, with distinct enemy and item scaling.
+const tiers=[
+ {id:0,name:'普通',hp:1,boss:1,damage:1,speed:1,spawn:1,gold:1,color:'#b8d5bd'},
+ {id:1,name:'菁英',hp:2.1,boss:2.6,damage:1.45,speed:1.10,spawn:1.10,gold:1.55,color:'#83c9f8'},
+ {id:2,name:'夢魘',hp:4.5,boss:5.6,damage:1.95,speed:1.22,spawn:1.19,gold:2.25,color:'#d2a3ff'},
+ {id:3,name:'深淵',hp:9,boss:12,damage:2.65,speed:1.35,spawn:1.30,gold:3.25,color:'#f4b57c'}
+];
+const tierClear=(p,stage,tier)=>tier===0?p.cleared.includes(stage):((p.tierClears?.[stage]||0)>=tier);
+const tierUnlocked=(p,stage,tier)=>Number.isInteger(stage)&&!!stages[stage]&&stage<=p.unlocked&&Number.isInteger(tier)&&!!tiers[tier]&&(tier===0||tierClear(p,stage,tier-1)||p.testTiers===true);
+const itemLevel=(stage,tier=0)=>stage+1+tier*stages.length;
+const gearScore=it=>it?it.level*10+it.rarity*12+it.enhance*5:0;
+const equipmentScore=p=>equippedItems(p).reduce((sum,it)=>sum+gearScore(it),0);
+const recommendedScore=(stage,tier=0)=>Math.round(25+stage*48+tier*235);
 const slots=['武器','防具','飾品','護符','鞋靴'];
 const bases=['星紋武器','月光護甲','星晶戒指','櫻之護符','逐風靴'];
 const rarity=[{name:'普通',color:'#b9c5d7',n:1,m:1},{name:'精良',color:'#75c6eb',n:2,m:1.2},{name:'稀有',color:'#c9a0fa',n:3,m:1.45},{name:'傳說',color:'#ffcf75',n:4,m:1.8}];
@@ -35,10 +48,10 @@ const slotStats=['attack','health','crit','haste','speed'];
 const clone=x=>JSON.parse(JSON.stringify(x));
 function rng(seed){let a=seed>>>0;return ()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return ((t^t>>>14)>>>0)/4294967296}}
 function randInt(r,a,b){return a+Math.floor(r()*(b-a+1))}
-function makeItem(profile,r,stage=0,minR=0,fixedSlot=null){
- const roll=r();let quality=roll<.04?3:roll<.23?2:roll<.62?1:0;quality=Math.max(minR,quality);
- const slot=fixedSlot??randInt(r,0,4), level=stage+1, stats=Object.keys(affixes), selected=[];
- const factors=rarity[quality];for(let i=0;i<factors.n;i++){const k=stats.splice(randInt(r,0,stats.length-1),1)[0],s=affixes[k];selected.push({key:k,value:Math.max(1,Math.round(randInt(r,s.min,s.max)*factors.m*(1+stage*.13)))})}
+function makeItem(profile,r,stage=0,minR=0,fixedSlot=null,tier=0){
+ const roll=r();let quality=roll<.04+.035*tier?3:roll<.23+.08*tier?2:roll<.62+.055*tier?1:0;quality=Math.max(minR,quality);
+ const slot=fixedSlot??randInt(r,0,4), level=itemLevel(stage,tier), stats=Object.keys(affixes), selected=[];
+ const factors=rarity[quality];for(let i=0;i<factors.n;i++){const k=stats.splice(randInt(r,0,stats.length-1),1)[0],s=affixes[k];selected.push({key:k,value:Math.max(1,Math.round(randInt(r,s.min,s.max)*factors.m*(1+(level-1)*.13)))})}
  return {id:'g'+profile.nextId++,slot,rarity:quality,level,enhance:0,affixes:selected};
 }
 function newProfile(){let p={version:1,gold:150,unlocked:0,cleared:[],selected:0,stage:0,best:0,bag:[],equipped:[null,null,null,null,null],nextId:1,talents:{}};let r=rng(1265);for(let i=0;i<2;i++){const it=makeItem(p,r,0,0,i);it.rarity=0;it.affixes=it.affixes.slice(0,1);p.bag.push(it);p.equipped[i]=it.id}return p}
@@ -100,8 +113,58 @@ function command(p,cmd,r=Math.random){
 function developerCommand(profile,op,r=Math.random){
  if(op==='gold'){profile.gold=Math.min(1000000,profile.gold+10000);return {ok:true,message:'測試星幣 +10,000'}}
  if(op==='unlock'){profile.unlocked=stages.length-1;return {ok:true,message:'已解鎖全部關卡（不更改通關紀錄）'}}
+ if(op==='tiers'){profile.testTiers=true;profile.unlocked=stages.length-1;return {ok:true,message:'已開啟全部難度的開發者測試權限'}}
+ if(op==='endgameGear'){if(profile.bag.length+5>BAG_MAX)return {ok:false,message:'背包至少需要五格空間'};for(let slot=0;slot<5;slot++)profile.bag.push(makeItem(profile,r,5,3,slot,3));return {ok:true,message:'已發放五件 Lv.24 深淵測試裝備'}}
  if(op==='gear'){if(profile.bag.length+5>BAG_MAX)return {ok:false,message:'背包至少需要五格空間'};for(let slot=0;slot<5;slot++)profile.bag.push(makeItem(profile,r,stages.length-1,3,slot));return {ok:true,message:'已發放五件滿級傳說測試裝備'}}
  return {ok:false,message:'未知測試指令'}
+}
+// Fixed-price equipment exchange. Online callers pass the authoritative player profiles.
+const MARKET_FEE=.05,MARKET_LIMIT=12,MARKET_PRICE_MAX=1000000;
+const marketSuggested=it=>Math.max(10,Math.round((sellValue(it)*(1.8+it.rarity*.62)+gearScore(it)*1.6)));
+const marketValue=price=>price-Math.ceil(price*MARKET_FEE);
+const marketFail=message=>({ok:false,message});
+function newMarket(){return {next:1,listings:[],history:[]}}
+function marketList(m,p,owner,id,price){
+ if(!Number.isSafeInteger(price)||price<10||price>MARKET_PRICE_MAX)return marketFail('售價必須為 10～1,000,000 星幣的整數');
+ if(m.listings.length>=1000||m.listings.filter(l=>l.seller===owner).length>=MARKET_LIMIT)return marketFail('上架數量已達上限');
+ const it=p.bag.find(x=>x.id===id);if(!it||p.equipped.includes(id))return marketFail('只能上架未裝備的持有裝備');
+ const listing={id:'m'+m.next++,seller:owner,price,item:clone(it)};
+ p.bag=p.bag.filter(x=>x.id!==id);m.listings.push(listing);return {ok:true,message:'已上架 '+itemName(it)+'，售價 '+price+' 星幣',listing:clone(listing)};
+}
+function marketCancel(m,p,owner,id){
+ const l=m.listings.find(x=>x.id===id&&x.seller===owner);
+ if(!l)return marketFail('找不到自己的待售裝備');
+ if(p.bag.length>=BAG_MAX)return marketFail('背包已滿，請先清理');
+ if(p.bag.some(it=>it.id===l.item.id))return marketFail('裝備識別碼重複，無法取回');
+ p.bag.push(clone(l.item));m.listings=m.listings.filter(x=>x.id!==id);return {ok:true,message:'已取消上架並取回裝備'};
+}
+function marketBuy(m,buyer,owner,seller,id,price){
+ const l=m.listings.find(x=>x.id===id);
+ if(!l||l.price!==price)return marketFail('商品已售出或價格變更，請重新整理');
+ if(l.seller===owner)return marketFail('不能購買自己的裝備');
+ if(!seller)return marketFail('賣家已不存在');
+ if(buyer.bag.length>=BAG_MAX)return marketFail('背包已滿');
+ if(buyer.gold<l.price)return marketFail('星幣不足');
+ const proceeds=marketValue(l.price);if(!Number.isSafeInteger(seller.gold+proceeds))return marketFail('賣家星幣已達上限');
+ const item=clone(l.item);item.id='g'+buyer.nextId++;
+ buyer.gold-=l.price;seller.gold+=proceeds;buyer.bag.push(item);m.listings=m.listings.filter(x=>x.id!==id);
+ m.history.unshift({id:l.id,seller:l.seller,buyer:owner,price:l.price,proceeds,item:itemName(item),level:item.level,rarity:item.rarity});
+ m.history=m.history.slice(0,100);
+ return {ok:true,message:'購買成功：'+itemName(item)+'，消耗 '+l.price+' 星幣',item};
+}
+function marketView(m,owner){return {listings:m.listings.map(l=>({id:l.id,seller:l.seller,own:l.seller===owner,price:l.price,item:clone(l.item)})),history:m.history.filter(h=>h.seller===owner||h.buyer===owner).slice(0,20)}}
+function demoMarket(p,owner){
+ if(p.demoMarket&&Array.isArray(p.demoMarket.listings)&&Array.isArray(p.demoMarket.history)&&Number.isSafeInteger(p.demoMarket.next))return p.demoMarket;
+ const m=newMarket(),npc=newProfile(),r=rng(owner==='developer'?9801:9042);
+ for(let i=0;i<15;i++){const tier=i<7?0:i<11?1:i<14?2:3,it=makeItem(npc,r,i%6,i===0?0:i%3,null,tier);m.listings.push({id:'m'+m.next++,seller:'行商（NPC）',price:i===0?95:marketSuggested(it),item:it})}
+ p.demoMarket=m;return m;
+}
+function demoTrade(p,owner,cmd){const m=demoMarket(p,owner);
+ if(cmd.type==='list')return marketList(m,p,owner,cmd.id,cmd.price);
+ if(cmd.type==='cancel')return marketCancel(m,p,owner,cmd.id);
+ if(cmd.type==='buy'){const l=m.listings.find(x=>x.id===cmd.id);if(!l||l.seller!=='行商（NPC）')return marketFail('試玩僅能向 NPC 購買');return marketBuy(m,p,owner,{gold:0},cmd.id,cmd.price)}
+ if(cmd.type==='simulate'){const l=m.listings.find(x=>x.id===cmd.id&&x.seller===owner);if(!l)return marketFail('找不到自己的待售裝備');if(l.price>marketSuggested(l.item))return marketFail('模擬買家僅接受建議售價以下');return marketBuy(m,{gold:l.price,bag:[],nextId:1},'模擬買家（NPC）',p,l.id,l.price)}
+ return marketFail('未知交易操作');
 }
 const upgrades=[
  {name:'星力增幅',desc:'傷害 +30%',icon:'✦',apply:p=>p.damage*=1.3},
@@ -233,14 +296,14 @@ const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const directions=Array.from({length:17},(_,i)=>i===0?{x:0,y:0}:{x:Math.cos((i-1)*TAU/16),y:Math.sin((i-1)*TAU/16)});
 function dirFor(x,y){if(Math.hypot(x,y)<.1)return 0;return 1+((Math.round(Math.atan2(y,x)*16/TAU)+16)%16)}
 const runLimit=(stage,mode='normal')=>mode==='endless'?ENDLESS_LIMIT:stages[stage].duration+75;
-function newRun(profile,stage,hero,seed,mode='normal'){if(!Number.isInteger(stage)||!stages[stage]||stage>profile.unlocked||!heroes[hero]||!['normal','endless'].includes(mode)||(mode==='endless'&&stage!==5))throw Error('Stage/class unavailable');
- const h=statsFor(profile,hero);return {stage,hero,mode,duration:mode==='endless'?ENDLESS_LIMIT:stages[stage].duration,bosses:0,nextBossAt:65,seed:seed>>>0,r:rng(seed),ticks:0,t:0,phase:'play',win:false,p:{...h,x:0,y:0,hp:h.hp,max:h.hp,lv:1,xp:0,kills:0,nova:0,novaCD:0,upgrades:{},arts:{},shards:0,inv:0,face:1,moving:false,dashCD:0,dashT:0,dashX:1,dashY:0,lastDir:1},m:[],b:[],xp:[],hazards:[],fx:[],boss:null,bossSpawned:false,bossKilled:false,spawn:0,cd:0,eliteAt:25,nextId:1,choices:[],choiceKind:'level',events:[],zones:[],contract:null,dashes:0,openingAt:null,firstArtAt:null,nextEvent:7,nextZone:14,eventCount:0,waveAt:18,chests:0,shrines:0,evolutions:0,reactions:0,lootQuality:[],damage:{},notice:'',noticeAt:0};}
+function newRun(profile,stage,hero,seed,mode='normal',tier=0){if(!tierUnlocked(profile,stage,tier)||!heroes[hero]||!['normal','endless'].includes(mode)||(mode==='endless'&&(stage!==5||tier!==0)))throw Error('Stage/class unavailable');
+ const h=statsFor(profile,hero);return {stage,hero,mode,tier,duration:mode==='endless'?ENDLESS_LIMIT:stages[stage].duration,bosses:0,nextBossAt:65,seed:seed>>>0,r:rng(seed),ticks:0,t:0,phase:'play',win:false,p:{...h,x:0,y:0,hp:h.hp,max:h.hp,lv:1,xp:0,kills:0,nova:0,novaCD:0,upgrades:{},arts:{},shards:0,inv:0,face:1,moving:false,dashCD:0,dashT:0,dashX:1,dashY:0,lastDir:1},m:[],b:[],xp:[],hazards:[],fx:[],boss:null,bossSpawned:false,bossKilled:false,spawn:0,cd:0,eliteAt:25,nextId:1,choices:[],choiceKind:'level',events:[],zones:[],contract:null,dashes:0,openingAt:null,firstArtAt:null,nextEvent:7,nextZone:14,eventCount:0,waveAt:18,chests:0,shrines:0,evolutions:0,reactions:0,lootQuality:[],gearDrops:[],farmLoot:[],damage:{},notice:'',noticeAt:0};}
 function notice(s,msg){s.notice=msg;s.noticeAt=s.t+2.1}
 function spawnEnemy(s,kind){let r=s.r, a=r()*TAU,rad=kind==='boss'?127:kind==='elite'?125:112+r()*40,st=stages[s.stage],base=kind==='boss'?385+st.duration*.9:kind==='elite'?96:kind==='wisp'?20:kind==='bat'?19:28;
- const contract=activeContract(s);let hp=Math.round(contract.hp*(base+(kind==='boss'?0:Math.floor(s.t/30)*6))*st.scale*(s.mode==='endless'?1+Math.floor(s.t/60)*.22:1));
- let e={id:s.nextId++,kind,x:s.p.x+Math.cos(a)*rad,y:s.p.y+Math.sin(a)*rad,hp,max:hp,r:kind==='boss'?22:kind==='elite'?10:kind==='bat'?7:8,speed:(kind==='boss'?30:kind==='elite'?25:kind==='bat'?39:kind==='wisp'?27:21)*(1+s.stage*.045)*contract.speed,shot:2.3,flash:0};if(kind==='elite'){e.affix=Object.keys(affixInfo)[randInt(r,0,3)];if(e.affix==='fury')e.speed*=1.42;if(e.affix==='ward'){e.hp*=1.45;e.max=e.hp}}s.m.push(e);if(kind==='boss'){s.boss=e;s.bossSpawned=true;notice(s,'警告：'+st.boss+' 降臨！')}return e}
+ const contract=activeContract(s),tier=tiers[s.tier||0];let hp=Math.round((kind==='boss'?tier.boss:tier.hp)*contract.hp*(base+(kind==='boss'?0:Math.floor(s.t/30)*6))*st.scale*(s.mode==='endless'?1+Math.floor(s.t/60)*.22:1));
+ let e={id:s.nextId++,kind,x:s.p.x+Math.cos(a)*rad,y:s.p.y+Math.sin(a)*rad,hp,max:hp,r:kind==='boss'?22:kind==='elite'?10:kind==='bat'?7:8,speed:(kind==='boss'?30:kind==='elite'?25:kind==='bat'?39:kind==='wisp'?27:21)*(1+s.stage*.045)*contract.speed*tier.speed,shot:2.3,flash:0};if(kind==='elite'){e.affix=Object.keys(affixInfo)[randInt(r,0,3)];if(e.affix==='fury')e.speed*=1.42;if(e.affix==='ward'){e.hp*=1.45;e.max=e.hp}}s.m.push(e);if(kind==='boss'){s.boss=e;s.bossSpawned=true;notice(s,'警告：'+st.boss+' 降臨！')}return e}
 function burst(s,x,y,color,count=4){for(let i=0;i<count&&s.fx.length<190;i++){const a=(i/count)*TAU;s.fx.push({x,y,dx:Math.cos(a)*31,dy:Math.sin(a)*31,life:.3,color})}}
-function hurt(s,v){const p=s.p;if(p.inv>0||p.hp<=0)return;p.hp=Math.max(0,p.hp-v*(1-p.armor));p.inv=s.hero===4?1.05:.68;burst(s,p.x,p.y,'#ff98ad',8)}
+function hurt(s,v){const p=s.p;if(p.inv>0||p.hp<=0)return;p.hp=Math.max(0,p.hp-v*tiers[s.tier||0].damage*(1-p.armor));p.inv=s.hero===4?1.05:.68;burst(s,p.x,p.y,'#ff98ad',8)}
 function traitDamage(hero,p,e,source){
  const distance=dist(p,e);
  if(hero===0&&arts.some(a=>a.id===source))return 1.15;
@@ -250,6 +313,10 @@ function traitDamage(hero,p,e,source){
  return 1;
 }
 function hit(s,e,d,source='主武器'){if(e.hp<=0||d<=0)return;d*=traitDamage(s.hero,s.p,e,source);if(s.p.curseUntil>s.t)d*=.70;let base=d;if(e.affix==='ward'&&e.hp>e.max*.48)d*=.82;let raw=d;d=reaction(s,e,source,d);const label=arts.some(a=>a.id===source)?artName(s.p,source):source;s.damage[label]=(s.damage[label]||0)+Math.min(e.hp,raw);if(d>=s.p.damage*1.4||e.kind==='boss')floating(s,e,Math.round(d),base>=s.p.damage*1.8?'#ffdb83':'#ffffff');e.hp-=d;e.flash=.09;if(e.hp<=0){s.p.kills++;if(s.hero===5&&s.p.kills%12===0){s.p.hp=Math.min(s.p.max,s.p.hp+s.p.max*.08);floating(s,s.p,'晨光 +'+Math.round(s.p.max*.08),'#b0f9d1')}s.p.shards+=e.kind==='elite'?5:e.kind==='boss'?15:1;s.xp.push({x:e.x,y:e.y,v:e.kind==='boss'?24:e.kind==='elite'?7:1});burst(s,e.x,e.y,e.kind==='boss'?'#ffb6e0':'#c8b0ff',e.kind==='boss'?18:5);
+ if((e.kind==='boss'&&s.farmLoot.length<16)||(e.kind!=='boss'&&s.farmLoot.length+s.gearDrops.length<15&&(e.kind==='elite'||s.p.kills%45===0))){const quality=e.kind==='boss'?Math.min(3,2+(s.tier===3?1:0)):e.kind==='elite'?Math.min(2,1+Math.floor((s.tier||0)/2)):Math.max(0,(s.tier||0)-1);
+  if(e.kind==='boss'){s.farmLoot.push({quality,source:'boss'});notice(s,'首領戰利品已入袋！')}
+  else s.gearDrops.push({x:e.x,y:e.y,quality,source:e.kind==='elite'?'elite':'mob'});
+ }
  if(e.affix==='volatile'&&s.zones.length<16)s.zones.push({x:e.x,y:e.y,r:29,life:1.55,warn:1.1,type:'blast',color:'#ffd180',hit:false});
  if(e.affix==='split'&&s.m.length<125){for(let j=0;j<2;j++){const a=j*Math.PI;let q=spawnEnemy(s,'slime');q.x=e.x+Math.cos(a)*14;q.y=e.y+Math.sin(a)*14;q.hp=q.max=Math.max(7,e.max*.12)}}
  if(e.kind==='elite'&&s.events.length<4){newEvent(s,'chest',e);s.events.at(-1).quality=2}
@@ -305,35 +372,43 @@ function step(s,dir){if(s.phase!=='play'||!Number.isInteger(dir)||dir<0||dir>MAX
  p.x+=movement.x*moveSpeed*dt;p.y+=movement.y*moveSpeed*dt;p.moving=dir!==0||isDash;if(Math.abs(movement.x)>.05)p.face=Math.sign(movement.x);if(isDash)p.dashT=Math.max(0,p.dashT-dt);p.hp=Math.min(p.max,p.hp+p.regen*dt);
  if(s.ticks===1)for(let j=0;j<4;j++)spawnEnemy(s,j%2?'wisp':'slime');
  if(s.ticks===75&&p.lv===1)p.xp=Math.max(p.xp,p.lv*3);
- const contract=activeContract(s);s.spawn-=dt;if(s.t<s.duration&&s.spawn<=0&&s.m.length<135){
+ const contract=activeContract(s),tier=tiers[s.tier||0];s.spawn-=dt;if(s.t<s.duration&&s.spawn<=0&&s.m.length<135){
   const batch=1+(s.t>=22&&s.t< s.duration-10?1:0);
   for(let j=0;j<batch&&s.m.length<135;j++){let k=st.types[randInt(s.r,0,st.types.length-1)];if(k==='elite'&&(s.t<35||s.r()<.68))k='slime';spawnEnemy(s,k)}
-  s.spawn=Math.max(.24,(st.spawn*.76-s.t*.0022)/contract.spawn);
+  s.spawn=Math.max(.24,(st.spawn*.76-s.t*.0022)/(contract.spawn*tier.spawn));
  }
  if(s.t>=s.waveAt&&s.t<s.duration-15){for(let j=0;j<Math.min(7+s.stage+(s.contract==='swarm'?3:0),14)&&s.m.length<135;j++)spawnEnemy(s,st.types[j%st.types.length]==='elite'?'slime':st.types[j%st.types.length]);s.waveAt+=23;notice(s,'怪物浪潮來襲！')}
  if(s.t>=s.eliteAt&&s.eliteAt<s.duration-20){spawnEnemy(s,'elite');s.eliteAt+=30}if(s.mode==='endless'){if(s.t>=s.nextBossAt&&(!s.boss||s.boss.hp<=0)){spawnEnemy(s,'boss');s.bossKilled=false;s.nextBossAt=s.t+65;notice(s,'無盡試煉 · 第 '+(s.bosses+1)+' 位首領降臨！')}}else if(s.t>=s.duration-25&&!s.bossSpawned)spawnEnemy(s,'boss');
  s.cd-=dt;if(s.cd<=0)shoot(s);castArts(s,dt);
  for(const e of s.m){if(e.hp<=0)continue;let a=Math.atan2(p.y-e.y,p.x-e.x),d=dist(e,p),speed=(e.speed+Math.min(12,s.t*.065))*((e.frost||0)>0?.58:1)+(e.kind==='boss'&&d>95?Math.min(125,(d-95)*1.1):0);e.frost=Math.max(0,(e.frost||0)-dt);e.x+=Math.cos(a)*speed*dt;e.y+=Math.sin(a)*speed*dt;e.flash=Math.max(0,e.flash-dt);if(d<e.r+7)hurt(s,(e.kind==='boss'?17:e.kind==='elite'?12:7)*(1+s.stage*.12));if(e.kind==='boss'&&e.hp<e.max*.5&&!e.enraged){e.enraged=true;notice(s,'首領進入第二階段！');e.speed*=1.20;effect(s,e,68,'#ff83bc',.9)}
- if(e.kind==='boss'||e.kind==='elite'){e.shot-=dt;if(e.shot<=0&&d<290){enemyShot(s,e);e.shot=e.kind==='boss'?Math.max(.95,2.2-s.stage*.11-(e.enraged?.55:0)):4}}}
+ if(e.kind==='boss'||e.kind==='elite'){e.shot-=dt;if(e.shot<=0&&d<290){enemyShot(s,e);e.shot=(e.kind==='boss'?Math.max(.95,2.2-s.stage*.11-(e.enraged?.55:0)):4)/tier.speed}}}
  for(const b of s.b){if(b.homing){let en=null,d=125;for(let e of s.m){let l=dist(e,b);if(e.hp>0&&!b.hit.includes(e.id)&&l<d){d=l;en=e}}if(en){let a=Math.atan2(en.y-b.y,en.x-b.x);b.dx=b.dx*(1-dt*6)+Math.cos(a)*242*dt*6;b.dy=b.dy*(1-dt*6)+Math.sin(a)*242*dt*6}}
  b.x+=b.dx*dt;b.y+=b.dy*dt;b.life-=dt;for(let e of s.m){if(b.life>0&&e.hp>0&&!b.hit.includes(e.id)&&dist(b,e)<e.r+5){hit(s,e,b.damage);b.hit.push(e.id);if(b.pierce--<=0){b.life=0;break}}}}
  for(const b of s.hazards){b.x+=b.dx*dt;b.y+=b.dy*dt;b.life-=dt;if(b.life>0&&dist(b,p)<b.r+6){hurt(s,10+s.stage*2);b.life=0}}
  if(p.nova){p.novaCD-=dt;if(p.novaCD<=0){p.novaCD=3;let rr=42+p.nova*8;for(let e of s.m)if(dist(p,e)<rr)hit(s,e,24+p.nova*23,'星環護體');s.fx.push({x:p.x,y:p.y,life:.35,ring:rr,color:p.color})}}
  for(const x of s.xp){let d=dist(x,p);if(d<p.magnet&&d>0){const z=Math.min(170,d/dt);x.x+=(p.x-x.x)/d*z*dt;x.y+=(p.y-x.y)/d*z*dt}if(dist(x,p)<10){p.xp+=x.v;x.v=0}}
+ for(const item of s.gearDrops){const d=dist(item,p);if(d<Math.max(28,p.magnet*.68)&&d>0){const speed=Math.min(170,d/dt);item.x+=(p.x-item.x)/d*speed*dt;item.y+=(p.y-item.y)/d*speed*dt}if(dist(item,p)<12){s.farmLoot.push({quality:item.quality,source:item.source});item.taken=true;notice(s,'拾取 '+rarity[item.quality].name+'以上裝備！')}}
+ s.gearDrops=s.gearDrops.filter(item=>!item.taken&&dist(item,p)<430);
  eventStep(s,dt);
  for(let f of s.fx){f.life-=dt;if(!f.ring&&!f.beam){f.x+=f.dx*dt;f.y+=f.dy*dt}}
  s.m=s.m.filter(e=>e.hp>0&&(e.kind==='boss'||dist(e,p)<410));s.b=s.b.filter(b=>b.life>0).slice(-250);s.hazards=s.hazards.filter(b=>b.life>0);s.xp=s.xp.filter(e=>e.v).slice(-280);s.fx=s.fx.filter(f=>f.life>0);
  if(p.hp<=0){finish(s,false);return true}if(s.mode==='endless'){if(s.t>=s.duration){finish(s,true);return true}}else{if(s.t>=s.duration+75){finish(s,false);return true}if(s.t>=s.duration&&s.bossKilled){finish(s,true);return true}}checkLevel(s);checkContract(s);return true
 }
-function settle(profile,s,r=Math.random){if(s.phase!=='end')throw Error('Run incomplete');const first=s.mode==='normal'&&s.win&&!profile.cleared.includes(s.stage),baseReward=Math.floor(s.p.kills*.65)+Math.floor(s.t*.24)+(s.win?80+35*s.stage:0)+(first?50:0)+s.chests*9+s.shrines*12+(s.mode==='endless'?s.bosses*38:0),loot=[];const contract=activeContract(s),contractReward=s.win?Math.floor(baseReward*contract.bonus):0,mastery=unlockMastery(profile,s),masteryReward=mastery.reduce((v,g)=>v+g.reward,0),reward=baseReward+contractReward+masteryReward;profile.gold+=reward;profile.best=Math.max(profile.best,s.p.kills);
- if(s.win){if(first){profile.cleared.push(s.stage);profile.unlocked=Math.min(stages.length-1,Math.max(profile.unlocked,s.stage+1))}const n=first?3:2;for(let i=0;i<n;i++)loot.push(makeItem(profile,r,s.stage,i===0?(first?2:1):0))}
- else if(s.p.kills>=15)loot.push(makeItem(profile,r,s.stage,0));
- if(s.mode==='endless'){profile.endlessBest=Math.max(profile.endlessBest||0,Math.floor(s.t));for(let i=0;i<Math.min(s.bosses,6);i++)loot.push(makeItem(profile,r,s.stage,2))}
- if(s.win&&contract.bonus>0)loot.push(makeItem(profile,r,s.stage,2));
- for(const quality of s.lootQuality.slice(0,8))loot.push(makeItem(profile,r,s.stage,quality));
- let overflow=0;for(const it of loot)if(!addItem(profile,it))overflow+=sellValue(it);return {win:s.win,first,reward,loot,overflow,kills:s.p.kills,seconds:Math.floor(s.t),level:s.p.lv,stage:s.stage,hero:s.hero,mode:s.mode,bosses:s.bosses,chests:s.chests,shrines:s.shrines,evolutions:s.evolutions,reactions:s.reactions,damage:s.damage,contract:s.contract,contractReward,mastery,masteryReward,dashes:s.dashes,firstArtAt:s.firstArtAt};
+function settle(profile,s,r=Math.random){if(s.phase!=='end')throw Error('Run incomplete');
+ const tier=s.tier||0,rule=tiers[tier],first=s.mode==='normal'&&s.win&&!tierClear(profile,s.stage,tier);
+ const baseReward=Math.floor((Math.floor(s.p.kills*.65)+Math.floor(s.t*.24)+(s.win?80+35*s.stage:0)+(first?50+50*tier:0)+s.chests*9+s.shrines*12+(s.mode==='endless'?s.bosses*38:0))*rule.gold),loot=[];
+ const contract=activeContract(s),contractReward=s.win?Math.floor(baseReward*contract.bonus):0,mastery=tier===0?unlockMastery(profile,s):[],masteryReward=mastery.reduce((v,g)=>v+g.reward,0),reward=baseReward+contractReward+masteryReward;profile.gold+=reward;profile.best=Math.max(profile.best,s.p.kills);
+ const drop=(quality,source)=>{const it=makeItem(profile,r,s.stage,quality,null,tier);loot.push(it);return it};
+ if(s.win){if(first){if(tier===0){profile.cleared.push(s.stage);profile.unlocked=Math.min(stages.length-1,Math.max(profile.unlocked,s.stage+1))}else{profile.tierClears=profile.tierClears||{};profile.tierClears[s.stage]=Math.max(profile.tierClears[s.stage]||0,tier)}}const n=first?3:2;for(let i=0;i<n;i++)drop(i===0?(first||tier>0?2:1):Math.max(0,tier-1),'clear')}
+ else if(s.p.kills>=15)drop(0,'loss');
+ if(s.mode==='endless'){profile.endlessBest=Math.max(profile.endlessBest||0,Math.floor(s.t));for(let i=0;i<Math.min(s.bosses,6);i++)drop(2,'endless')}
+ if(s.win&&contract.bonus>0)drop(2,'contract');
+ for(const quality of s.lootQuality.slice(0,8))drop(Math.max(quality,tier-1),'event');
+ const collected=s.farmLoot.slice(0,16);for(const item of collected)drop(item.quality,item.source);
+ let overflow=0;for(const it of loot)if(!addItem(profile,it))overflow+=sellValue(it);
+ return {win:s.win,first,reward,loot,overflow,kills:s.p.kills,seconds:Math.floor(s.t),level:s.p.lv,stage:s.stage,hero:s.hero,mode:s.mode,tier,bosses:s.bosses,chests:s.chests,shrines:s.shrines,evolutions:s.evolutions,reactions:s.reactions,damage:s.damage,contract:s.contract,contractReward,mastery,masteryReward,dashes:s.dashes,firstArtAt:s.firstArtAt,farmCount:collected.length,itemLevel:itemLevel(s.stage,tier)};
 }
 // 重演必須逐筆驗證方向、步數與升級選項，拒絕未完成或超額遊戲。
-function replay(profile,stage,hero,seed,log,mode='normal'){if(!Array.isArray(log)||log.length>20000)throw Error('invalid log');let s=newRun(profile,stage,hero,seed,mode),max=Math.ceil((runLimit(stage,mode)+1)*30);for(const entry of log){if(!Array.isArray(entry)||entry.length!==2||!entry.every(Number.isInteger))throw Error('invalid input');let [d,n]=entry;if(n===0){if(!choose(s,d))throw Error('invalid upgrade');continue}if(n<1||n>900||d<0||d>MAX_INPUT||s.ticks+n>max)throw Error('invalid input range');for(let i=0;i<n;i++)if(!step(s,d))throw Error('input outside battle')}if(s.phase!=='end')throw Error('run not finished');return s}
-return {VERSION,ENDLESS_LIMIT,DASH_FLAG,MAX_INPUT,DASH_COOLDOWN,contracts,masteryGoals,masteryFor,traitDamage,runLimit,TAU,DT,BAG_MAX,heroes,stages,slots,rarity,affixes,upgrades,arts,talents,talentCost,mapEvents,affixInfo,eventInfo,artName,choiceCard,clone,rng,newProfile,validProfile,statsFor,itemName,intrinsic,equippedItems,sellValue,bulkSale,REFINE_RATES,REFINE_MAX,forgeCost,forgeChance,rerollCost,command,newRun,step,choose,settle,replay,dirFor,makeItem,developerCommand};
+function replay(profile,stage,hero,seed,log,mode='normal',tier=0){if(!Array.isArray(log)||log.length>20000)throw Error('invalid log');let s=newRun(profile,stage,hero,seed,mode,tier),max=Math.ceil((runLimit(stage,mode)+1)*30);for(const entry of log){if(!Array.isArray(entry)||entry.length!==2||!entry.every(Number.isInteger))throw Error('invalid input');let [d,n]=entry;if(n===0){if(!choose(s,d))throw Error('invalid upgrade');continue}if(n<1||n>900||d<0||d>MAX_INPUT||s.ticks+n>max)throw Error('invalid input range');for(let i=0;i<n;i++)if(!step(s,d))throw Error('input outside battle')}if(s.phase!=='end')throw Error('run not finished');return s}
+return {VERSION,tiers,tierClear,tierUnlocked,itemLevel,gearScore,equipmentScore,recommendedScore,MARKET_FEE,MARKET_LIMIT,MARKET_PRICE_MAX,marketSuggested,marketValue,newMarket,marketList,marketCancel,marketBuy,marketView,demoMarket,demoTrade,ENDLESS_LIMIT,DASH_FLAG,MAX_INPUT,DASH_COOLDOWN,contracts,masteryGoals,masteryFor,traitDamage,runLimit,TAU,DT,BAG_MAX,heroes,stages,slots,rarity,affixes,upgrades,arts,talents,talentCost,mapEvents,affixInfo,eventInfo,artName,choiceCard,clone,rng,newProfile,validProfile,statsFor,itemName,intrinsic,equippedItems,sellValue,bulkSale,REFINE_RATES,REFINE_MAX,forgeCost,forgeChance,rerollCost,command,newRun,step,choose,settle,replay,dirFor,makeItem,developerCommand};
 });
